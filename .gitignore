@@ -1,0 +1,10 @@
+# temporary files
+*.swp
+*.i90
+
+# build file
+*.o
+*.a
+*.mod
+*.x
+bin/

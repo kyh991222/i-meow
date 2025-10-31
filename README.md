@@ -1,2 +1,2 @@
-# imew
-Incheon Minimal Efficient Wrapper for Quantum ESPRESSO
+# i-meow
+Incheon Modular Extension-Oriented Wrapper for Quantum ESPRESSO.
