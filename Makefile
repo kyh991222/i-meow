@@ -6,8 +6,9 @@ default: all
 all: depend imeow.a
 	@$(call color_echo, Building all...)
 imeow.a:
-	- ( cd src;$(MAKE) -j8 )
+	- ( cd build;$(MAKE) -j8 )
 depend:
-	- ( cd src;makedepf90 *.f90 >depend.mk )
+	- ( cd build;makedepf90 ../src/*.f90 -b='' >depend.mk )
 clean:
-	- ( cd src;$(MAKE) clean )
+	- ( cd build;$(MAKE) clean )
+	- ( cd src;rm -f *.i90 *.o *.mod )

@@ -33,6 +33,6 @@ define get_objs
 		$(patsubst %.f90,%.o, \
 			$(notdir $(wildcard ${1}/*.$(ext)))))
 endef
-I_OBJS=$(call get_objs, .)
+I_OBJS=$(call get_objs, ../src/)
 
--include depend.mk
+include depend.mk
