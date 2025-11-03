@@ -1,0 +1,166 @@
+!> velocity gauge to consider E-field effects
+!> using vector potential A(t)
+MODULE i_gauge_vel
+  USE kinds, ONLY: DP
+  IMPLICIT NONE
+  LOGICAL::use_tot_fint = .FALSE.
+  !< use total internal forces
+  !< not impose: total internal forces = 0
+  LOGICAL::lEext
+  !< flag to use external E-field
+  INTEGER::field_type = 0
+  !< Field type
+  ! E = -(1/c)(∂A/∂t)
+  REAL(DP)::E_amp(3) = 0  !< electric field amplitude
+  REAL(DP)::E_current(3)  !< electric field current at current time step
+  !
+  REAL(DP)::vec_pot(3) !< vector potential
+  !
+CONTAINS
+  SUBROUTINE i_Eext_bcast()
+    USE mp, ONLY: mp_bcast
+    USE mp_images, ONLY: intra_image_comm
+    USE io_files, ONLY: ionode_id
+    CALL mp_bcast(field_type, ionode_id, intra_image_comm)
+    CALL mp_bcast(E_amp, ionode_id, intra_image_comm)
+  END SUBROUTINE i_Eext_bcast
+  ! ==================================================
+  SUBROUTINE i_Eext_checkin()
+    IF (field_type == 0) RETURN
+    IF (field_type < 0 .OR. field_type > 2) &
+      CALL errore('i_Eext_checkin', 'field_type must be between 0 and 2', 1)
+    !
+    IF (ALL(E_amp == 0)) &
+      CALL errore('i_Eext_checkin', 'No E_amp with but field_type given.', 1)
+  END SUBROUTINE i_Eext_checkin
+  ! ==================================================
+  SUBROUTINE i_Eext_init()
+    USE constants, ONLY: BOHR_RADIUS_ANGS
+    USE io_files, ONLY: stdout, ionode
+    USE i_const, ONLY: E_ry2si
+    INTEGER, EXTERNAL::find_free_unit
+    INTEGER::iunEfield
+    !
+    lEext = .TRUE.
+    WRITE (stdout, "(5X,A,I)") 'Field type:', field_type
+    WRITE (stdout, "(5X,A,3F)") 'E_amp(V/Angstrom):', E_amp
+    !
+    SELECT CASE (field_type)
+    CASE (0)
+      lEext = .FALSE.
+      vec_pot = 0.0_DP
+      E_current = 0.0_DP
+    CASE (1)
+    CASE (2)
+    CASE default
+      CALL errore('i_Eext_init', 'Unknown field_type', 1)
+    END SELECT
+    !
+    ! V/Angstrom to atomic unit
+    E_amp = E_amp/E_ry2si
+    !
+  END SUBROUTINE i_Eext_init
+  ! ==================================================
+  !> Ref) PW/src/g2_kin.f90
+  SUBROUTINE i_Eext_g2kin()
+    USE cell_base, ONLY: tpiba2, tpiba
+    USE gvecw, ONLY: ecfixed, qcutz, q2sigma
+    USE klist, ONLY: xk, ngk, igk_k
+    USE gvect, ONLY: g
+    USE wvfct, ONLY: g2kin, iks => current_k
+    USE i_const, ONLY: C_RY, e1
+    INTEGER::ig, npw, i
+    REAL(DP)::xk1, xk2, xk3, A_factor
+    !
+    npw = ngk(iks)
+    xk1 = xk(1, iks)
+    xk2 = xk(2, iks)
+    xk3 = xk(3, iks)
+    A_factor = e1/C_RY/tpiba
+    !
+    !$acc parallel loop present(g2kin, g, igk_k)
+    DO i = 1, npw
+      ! IPARD CHANGED
+      g2kin(i) = ((xk1 + g(1, igk_k(i, iks)) + vec_pot(1)*A_factor)**2 + &
+                  (xk2 + g(2, igk_k(i, iks)) + vec_pot(2)*A_factor)**2 + &
+                  (xk3 + g(3, igk_k(i, iks)) + vec_pot(3)*A_factor)**2)*tpiba2
+    END DO
+    !
+    IF (qcutz > 0.D0) THEN
+      !$acc parallel loop present(g2kin)
+      DO ig = 1, npw
+        g2kin(ig) = g2kin(ig) + qcutz* &
+                    (1.D0 + ERF((g2kin(ig) - ecfixed)/q2sigma))
+      END DO
+    END IF
+    !$acc update self(g2kin)
+    RETURN
+    !
+  END SUBROUTINE i_Eext_g2kin
+  ! ==================================================
+  SUBROUTINE i_Eext_gauge(psi_b)
+    USE fft_interfaces, ONLY: fft_interpolate
+    USE fft_base, ONLY: dffts, dfftp
+    USE fft_wave, ONLY: wave_g2r, wave_r2g
+    USE cell_base, ONLY: alat
+    USE wvfct, ONLY: npw, npwx, iks => current_k
+    USE klist, ONLY: igk_k
+    USE uspp, ONLY: nkb
+    USE i_const, ONLY: C_RY, e1
+    USE e_posi, ONLY: posi_d
+    COMPLEX(DP), INTENT(INOUT) :: psi_b(npwx, nkb)
+    INTEGER::ikb, iir
+    REAL(DP)::A_factor, phase
+    COMPLEX(DP) :: grids(dffts%nnr), gridd(dfftp%nnr)
+    !
+    A_factor = e1/C_RY
+    DO ikb = 1, nkb
+      CALL wave_g2r(psi_b(1:npw, ikb:ikb), grids, dffts, igk=igk_k(:, iks))
+      CALL fft_interpolate(dffts, grids, dfftp, gridd)
+
+      !... psi(r,t) <- psi(r) * exp(i alpha A(r))
+      DO iir = 1, dfftp%nnr
+        phase = SUM(A_factor*vec_pot(1:3)*posi_d(1:3, iir)*alat)
+        gridd(iir) = gridd(iir)*DCMPLX(DCOS(phase), -DSIN(phase))
+      END DO
+
+      CALL fft_interpolate(dfftp, gridd, dffts, grids)
+      CALL wave_r2g(grids, psi_b(1:npw, ikb:ikb), dffts, igk=igk_k(:, iks))
+    END DO
+  END SUBROUTINE i_Eext_gauge
+  ! ==================================================
+  SUBROUTINE i_Eext_calc(time_ry)
+    USE i_const, ONLY: C_RY
+    REAL(DP)::time_ry
+    !
+    SELECT CASE (field_type)
+    CASE (1)
+      ! A(t) = A_0 = -c(E_0)
+      ! E(t) = 0
+      vec_pot = -C_RY*E_amp
+      E_current = 0
+    CASE (2)
+      ! A(t) = A*t = -c(E_0)*t
+      ! E(t) = E_0
+      vec_pot = -C_RY*E_amp*time_ry
+      E_current = E_amp
+    END SELECT
+  END SUBROUTINE i_Eext_calc
+  ! ==================================================
+  SUBROUTINE i_Eext_force(force)
+    !> External Forces.
+    !> Ref) PW/src/add_efield.f90
+    USE kinds, ONLY: DP
+    USE i_const, ONLY: e1
+    USE ions_base, ONLY: nat, ityp, zv
+    REAL(DP), INTENT(INOUT) :: force(3, nat)
+    INTEGER::iat
+    !
+    IF (.NOT. lEext) RETURN !< early return
+    CALL i_Eext_calc(0.0_DP)
+    DO iat = 1, nat
+      force(:, iat) = force(:, iat) + e1*E_current(:) &
+                      *zv(ityp(iat))
+    END DO
+  END SUBROUTINE i_Eext_force
+END MODULE i_gauge_vel
