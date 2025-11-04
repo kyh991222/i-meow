@@ -8,8 +8,8 @@ e_hs_1psi.o : ../src/e_hs_1psi.f90
 e_io_input.o : ../src/e_io_input.f90 
 e_posi.o : ../src/e_posi.f90 
 e_punch.o : ../src/e_punch.f90 
-e_scf.o : ../src/e_scf.f90 
-e_update_rho.o : ../src/e_update_rho.f90 e_wvfct.o e_scf.o 
+e_rho.o : ../src/e_rho.f90 e_scf.o e_wvfct.o 
+e_scf.o : ../src/e_scf.f90 e_wvfct.o 
 e_v_of_rho.o : ../src/e_v_of_rho.f90 
 e_write_collected_wfc.o : ../src/e_write_collected_wfc.f90 e_wvfct.o 
 e_wvfct.o : ../src/e_wvfct.f90 

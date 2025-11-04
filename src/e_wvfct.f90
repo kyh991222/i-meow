@@ -5,16 +5,16 @@ MODULE e_wvfct
   USE lsda_mod, ONLY: lsda
   USE noncollin_module, ONLY: npol, noncolin
   IMPLICIT NONE
+  PUBLIC::iks
   COMPLEX(DP), ALLOCATABLE::e_evc(:, :, :)
   !< full wavefunctions. \
   !< size (npwx*npol, nbnd, nks)
 CONTAINS
-  SUBROUTINE e_iks_start(code)
+  SUBROUTINE e_iks_start()
     USE klist, ONLY: ngk
     USE wvfct, ONLY: npw
     USE lsda_mod, ONLY: current_spin, isk
     IMPLICIT NONE
-    CHARACTER(LEN=*), INTENT(IN) :: code
     npw = ngk(iks)
     IF (lsda) current_spin = isk(iks)
   END SUBROUTINE e_iks_start
@@ -51,18 +51,20 @@ CONTAINS
     USE wvfct, ONLY: npwx, nbnd
     USE noncollin_module, ONLY: npol
     INTEGER, INTENT(IN)::idx_time
-    INTEGER::iks
     CHARACTER(LEN=256)::prefix, step_char, dirname
-
+    !
     IF (idx_time /= 0) THEN
       prefix = prefix_
       prefix_ = TRIM(prefix)//'_td'//TRIM(step_char)
     END IF
+    !
     WRITE (step_char, '(I0)') idx_time
     dirname = restart_dir()
+    !
     IF (idx_time /= 0) THEN
       prefix_ = prefix
     END IF
+    !
     DO iks = 1, nks
       CALL read_collected_wfc(dirname, iks, e_evc(:, :, iks))
     END DO
