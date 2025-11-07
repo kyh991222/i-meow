@@ -133,7 +133,7 @@ SUBROUTINE e_forces()
   ! ... The nonlocal contribution is computed here
   !
   CALL start_clock('frc_us')
-  CALL e_force_us(forcenl) !< IPARD CHANGED
+  CALL e_force_us(forcenl) !< I-MEOW CHANGED
   CALL stop_clock('frc_us')
   !
   ! ... The local contribution
@@ -152,7 +152,7 @@ SUBROUTINE e_forces()
   ! ... The Hubbard contribution
   !     (included by force_us if using beta as local projectors)
   !
-  IF (lda_plus_u .AND. Hubbard_projectors /= 'pseudo') CALL e_force_hub(forceh) !< IPARD CHANGED
+  IF (lda_plus_u .AND. Hubbard_projectors /= 'pseudo') CALL e_force_hub(forceh) !< I-MEOW CHANGED
   !
   ! ... The ionic contribution is computed here
   !
@@ -298,7 +298,7 @@ SUBROUTINE e_forces()
       !
     END DO
     !
-    !> IPARD CHANGED for forces by electrons
+    !> I-MEOW CHANGED for forces by electrons
     ! CALL i_force_int(force, ipol)
     IF (.NOT. (lEext .OR. use_tot_fint)) THEN
       ! ... impose total force = 0
@@ -342,8 +342,8 @@ SUBROUTINE e_forces()
     tau(:, :) = tau(:, :)/alat
   END IF
   !
-  CALL i_Eext_force(force) !< IPARD CHANGED
-  !> IPARD CHANGED for Postprocess and write informations.
+  CALL i_Eext_force(force) !< I-MEOW CHANGED
+  !> I-MEOW CHANGED for Postprocess and write informations.
 !   ! ... resymmetrize (should not be needed, but ...)
 !   !
 !   CALL symvector(nat, force)

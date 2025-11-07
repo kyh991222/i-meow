@@ -23,18 +23,16 @@ CONTAINS
     USE io_files, ONLY: ionode_id
     CALL mp_bcast(field_type, ionode_id, intra_image_comm)
     CALL mp_bcast(E_amp, ionode_id, intra_image_comm)
-  END SUBROUTINE i_Eext_bcast
-  ! ==================================================
-  SUBROUTINE i_Eext_checkin()
+    !
     IF (field_type == 0) RETURN
     IF (field_type < 0 .OR. field_type > 2) &
       CALL errore('i_Eext_checkin', 'field_type must be between 0 and 2', 1)
     !
     IF (ALL(E_amp == 0)) &
       CALL errore('i_Eext_checkin', 'No E_amp with but field_type given.', 1)
-  END SUBROUTINE i_Eext_checkin
+  END SUBROUTINE i_Eext_bcast
   ! ==================================================
-  SUBROUTINE i_Eext_init()
+  SUBROUTINE i_Eext_setup()
     USE constants, ONLY: BOHR_RADIUS_ANGS
     USE io_files, ONLY: stdout, ionode
     USE i_const, ONLY: E_ry2si
@@ -59,7 +57,7 @@ CONTAINS
     ! V/Angstrom to atomic unit
     E_amp = E_amp/E_ry2si
     !
-  END SUBROUTINE i_Eext_init
+  END SUBROUTINE i_Eext_setup
   ! ==================================================
   !> Ref) PW/src/g2_kin.f90
   SUBROUTINE i_Eext_g2kin()
@@ -80,7 +78,7 @@ CONTAINS
     !
     !$acc parallel loop present(g2kin, g, igk_k)
     DO i = 1, npw
-      ! IPARD CHANGED
+      ! I-MEOW CHANGED
       g2kin(i) = ((xk1 + g(1, igk_k(i, iks)) + vec_pot(1)*A_factor)**2 + &
                   (xk2 + g(2, igk_k(i, iks)) + vec_pot(2)*A_factor)**2 + &
                   (xk3 + g(3, igk_k(i, iks)) + vec_pot(3)*A_factor)**2)*tpiba2

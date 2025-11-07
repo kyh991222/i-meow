@@ -40,9 +40,8 @@ SUBROUTINE e_commutator_Hx_psi(ik, nbnd_calc, vpol, becp1, becp2, dpsi, evc)
   USE uspp_init, ONLY: gen_us_dj, gen_us_dy
   USE control_flags, ONLY: gamma_only
   USE ldaU, ONLY: lda_plus_u
-
-  USE i_const, ONLY: C_RY, e1
-  USE i_gauge_vel, ONLY: vec_pot, i_Eext_gauge
+  !> I-MEOW CHANGED
+  USE i_gauge_vel, ONLY: i_Eext_gauge
   IMPLICIT NONE
   COMPLEX(DP), INTENT(IN)::evc(npwx*npol, nbnd_calc)
   COMPLEX(DP), INTENT(OUT)    :: dpsi(npwx*npol, nbnd_calc)
@@ -66,7 +65,9 @@ SUBROUTINE e_commutator_Hx_psi(ik, nbnd_calc, vpol, becp1, becp2, dpsi, evc)
   REAL(DP), ALLOCATABLE :: deff(:, :, :)
 
   CALL start_clock('commutator_Hx_psi')
-  dpsi = (0.D0, 0.D0)
+  !... I-MEOW CHANGED
+  IF (nkb == 0) go to 111
+  ! dpsi = (0.D0, 0.D0)
   !
   npw = ngk(ik)
   ALLOCATE (gk_vpol(npw), g2k(npw))
@@ -77,7 +78,7 @@ SUBROUTINE e_commutator_Hx_psi(ik, nbnd_calc, vpol, becp1, becp2, dpsi, evc)
     ! Take the component along the vpol vector
     gk_vpol(ig) = SUM(vpol*gk_ig(:))
   END DO
-  !... IPARD CHANGED
+  !... I-MEOW CHANGED
   !
   ! this is  the kinetic contribution to [H,x]:  -2i (k+G)_ipol * psi
   !
@@ -100,7 +101,7 @@ SUBROUTINE e_commutator_Hx_psi(ik, nbnd_calc, vpol, becp1, becp2, dpsi, evc)
   !
   ! and this is the contribution from nonlocal pseudopotentials
   !
-  IF (nkb == 0) go to 111
+  ! IF (nkb == 0) go to 111
   !
   ALLOCATE (work(npwx, nkb))
   IF (noncolin) THEN
@@ -137,7 +138,7 @@ SUBROUTINE e_commutator_Hx_psi(ik, nbnd_calc, vpol, becp1, becp2, dpsi, evc)
     END DO
   END DO
   CALL i_Eext_gauge(work)
-  ! IPARD CHANGED ...!
+  ! I-MEOW CHANGED ...!
   DEALLOCATE (g2k, gk_vpol)
 
   ! In the case of gamma point systems becp2 is real

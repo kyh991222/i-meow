@@ -148,7 +148,7 @@ SUBROUTINE e_punch(what)
     !
     ! ... wavefunctions in "collected" format - also G- and k+G-vectors
     !
-    !> IPARD CHANGED
+    !> I-MEOW CHANGED
     CALL e_write_collected_wfc()
     WRITE (stdout, '(", collected wavefunctions")', ADVANCE='NO')
     !
