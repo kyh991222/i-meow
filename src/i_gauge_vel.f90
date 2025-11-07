@@ -60,6 +60,7 @@ CONTAINS
   END SUBROUTINE i_Eext_setup
   ! ==================================================
   !> Ref) PW/src/g2_kin.f90
+  !> Call i_Eext_calc before calling this subroutine
   SUBROUTINE i_Eext_g2kin()
     USE cell_base, ONLY: tpiba2, tpiba
     USE gvecw, ONLY: ecfixed, qcutz, q2sigma

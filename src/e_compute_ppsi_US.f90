@@ -9,7 +9,7 @@
 !----------------------------------------------------------------------
 !> I-MEOW CHANGED
 !> 1. input parameters
-!> 2. nbnd_occ > nbnd (TODO: check correctness)
+!> 2. nbnd_occ -> nbnd (TODO: check correctness)
 !> 3. TODO: check for gauge transformation
 SUBROUTINE e_compute_ppsi_US(ppsi_us, ipol, becp, becp2)
   !----------------------------------------------------------------------

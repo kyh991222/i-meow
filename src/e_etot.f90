@@ -1,3 +1,4 @@
+!> Call i_Eext_calc before calling this subroutine
 SUBROUTINE e_etot()
   USE kinds, ONLY: DP
   USE mp, ONLY: mp_sum
@@ -41,7 +42,7 @@ SUBROUTINE e_etot()
 
     ! ... Kinetic energy
     CALL init_us_2(npw, igk_k(1, iks), xk(:, iks), vkb)
-    CALL i_g2kin(vkb, 0.0_DP)
+    CALL i_g2kin(vkb)
 
     ! ... eigenvalue energy
 

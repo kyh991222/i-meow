@@ -71,6 +71,7 @@ END SUBROUTINE e_init
 ! ================================================== !
 SUBROUTINE e_fin()
   USE io_files, ONLY: stdout
+  USE i_utils, ONLY: i_mem_kb
   IMPLICIT NONE
   CALL stop_clock('calculation')
   CALL i_mem_kb()
