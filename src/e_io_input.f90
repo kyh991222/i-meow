@@ -9,7 +9,27 @@ CONTAINS
     CALL mp_bcast(prefix, ionode_id, e_mpi_comm)
     CALL mp_bcast(outdir, ionode_id, e_mpi_comm)
   END SUBROUTINE e_io_bcast
-  !
+  ! ================================================== !
+  SUBROUTINE e_open_input()
+    USE mp, ONLY: mp_bcast
+    USE mp_images, ONLY: intra_image_comm
+    USE io_global, ONLY: ionode, ionode_id
+    USE open_close_input_file, ONLY: open_input_file
+    IMPLICIT NONE
+    INTEGER::ierr
+    IF (ionode) ierr = open_input_file()
+    CALL mp_bcast(ierr, ionode_id, intra_image_comm)
+    IF (ierr > 0) CALL errore('e_open_input', 'Error opening input file', ierr)
+  END SUBROUTINE e_open_input
+!
+  SUBROUTINE e_close_input()
+    USE io_global, ONLY: ionode
+    USE open_close_input_file, ONLY: close_input_file
+    IMPLICIT NONE
+    INTEGER::ierr
+    IF (ionode) ierr = close_input_file()
+  END SUBROUTINE e_close_input
+  ! ================================================== !
   SUBROUTINE e_read_qe()
     ! read pw xml file
     USE io_files, ONLY: tmp_dir, prefix_ => prefix, nwordwfc

@@ -17,6 +17,8 @@ e_write_collected_wfc.o : ../src/e_write_collected_wfc.f90 e_wvfct.o
 e_wvfct.o : ../src/e_wvfct.f90 
 i_const.o : ../src/i_const.f90 
 i_gauge_vel.o : ../src/i_gauge_vel.f90 e_posi.o i_const.o 
+i_io.o : ../src/i_io.f90 
 i_mem_kb.o : ../src/i_mem_kb.f90 
 i_obs.o : ../src/i_obs.f90 
 i_ppsi.o : ../src/i_ppsi.f90 i_gauge_vel.o i_const.o e_wvfct.o 
+i_utils.o : ../src/i_utils.f90 
