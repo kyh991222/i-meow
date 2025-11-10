@@ -2,7 +2,7 @@
 ! Update charge density (rho)
 ! Ref 1. PW/src/sum_band.f90
 ! Ref 2. PP/src/local_dos.f90
-! TODO: rho%kin_r/g (Meta-GGA) and rho%ns (DFT+Hubbard)
+! TODO: rho%kin_r/g (Meta-GGA) and rho%ns (DFT+Hubbard) (FUTURE)
 ! ================================================== !
 !
 !... I-MEOW not changed. just to call private subroutine.
