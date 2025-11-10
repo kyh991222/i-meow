@@ -26,12 +26,9 @@ CONTAINS
     INTEGER, INTENT(IN)::iks
     CHARACTER(LEN=*), INTENT(IN) :: code
     REAL(DP), EXTERNAL::get_clock
-
-    IF (MOD(iks, 25) /= 1) RETURN
-    IF (ionode) THEN
-      WRITE (stdout, 9999) iks, nks, get_clock(code)
-      FLUSH (stdout)
-    END IF
+    IF (.NOT. ionode) RETURN
+    WRITE (stdout, 9999) iks, nks, get_clock(code)
+    FLUSH (stdout)
 9999 FORMAT(5X, "k-points: ", I7, " / ", I7, " (Elapsed: ", F10.1, " secs)")
   END SUBROUTINE i_print_iks
   ! ================================================== !

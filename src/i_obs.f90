@@ -1,8 +1,6 @@
 !> observ_mn += \sum_G <apsi_mG | bpsi_nG>
 SUBROUTINE i_observ_G(apsi, bpsi, observ)
   USE kinds, ONLY: DP
-  USE mp, ONLY: mp_sum
-  USE mp_global, ONLY: intra_bgrp_comm
   USE wvfct, ONLY: npwx, nbnd
   USE noncollin_module, ONLY: npol
   IMPLICIT NONE
@@ -14,7 +12,6 @@ SUBROUTINE i_observ_G(apsi, bpsi, observ)
              apsi(1, 1), SIZE(apsi, 1), &
              bpsi(1, 1), SIZE(bpsi, 1), (1.D0, 0.D0), &
              observ(1, 1), nbnd)
-  CALL mp_sum(observ, intra_bgrp_comm)
 END SUBROUTINE i_observ_G
 ! ================================================== !
 !> O_mat += < evc | bpsi > \
@@ -34,8 +31,6 @@ END SUBROUTINE i_observ_G_pol
 ! ================================================== !
 SUBROUTINE i_observ_G_diag(apsi, bpsi, observ)
   USE kinds, ONLY: DP
-  USE mp, ONLY: mp_sum
-  USE mp_global, ONLY: intra_bgrp_comm
   USE wvfct, ONLY: npw, npwx, nbnd
   USE noncollin_module, ONLY: npol, noncolin
   IMPLICIT NONE
@@ -53,7 +48,6 @@ SUBROUTINE i_observ_G_diag(apsi, bpsi, observ)
       END IF
     END DO
   END DO
-  CALL mp_sum(observ, intra_bgrp_comm)
 END SUBROUTINE i_observ_G_diag
 ! ================================================== !
 !> C_mn = A_mk * B_kn

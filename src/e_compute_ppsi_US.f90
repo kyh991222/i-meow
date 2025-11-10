@@ -39,7 +39,7 @@ SUBROUTINE e_compute_ppsi_US(ppsi_us, ipol, becp, becp2)
   !
   IF (okvan) THEN
     !> I-MEOW CHANGED
-    CALL start_clock('e_compute_ppsi_US')
+    CALL start_clock('e_ppsi_US')
     ppsi_us = (0.D0, 0.D0)
     ALLOCATE (dpqq(nhm, nhm, 3, ntyp))
     CALL compute_qdipol(dpqq)
@@ -118,7 +118,7 @@ SUBROUTINE e_compute_ppsi_US(ppsi_us, ipol, becp, becp2)
       DEALLOCATE (ps)
     END IF
     !> I-MEOW CHANGED
-    CALL stop_clock('e_compute_ppsi_US')
+    CALL stop_clock('e_ppsi_US')
   END IF
   !> I-MEOW CHANGED
   ! CALL deallocate_bec_type(becp2)

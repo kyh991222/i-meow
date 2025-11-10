@@ -56,7 +56,7 @@ END SUBROUTINE get_rho_domag
 !
 !... I-MEOW only implement w/o task groups.
 !
-SUBROUTINE e_add_rho_collin(psi_, iks)
+SUBROUTINE e_add_rho_collin(psi_)
   !< WARN: DO NOT CALL DIRECTLY \
   !< Add charge density to rho%of_r
   !< for collinear case
@@ -70,11 +70,10 @@ SUBROUTINE e_add_rho_collin(psi_, iks)
   USE wavefunctions, ONLY: psic
   USE uspp, ONLY: okvan
   USE lsda_mod, ONLY: lsda, isk, current_spin
-  USE e_wvfct, ONLY: npw, npwx, npol, nbnd
+  USE e_wvfct, ONLY: npw, npwx, npol, nbnd, iks
   USE e_scf, ONLY: e_rho
   IMPLICIT NONE
   COMPLEX(DP), INTENT(IN)::psi_(npwx*npol, nbnd)
-  INTEGER, INTENT(IN) :: iks
   INTEGER::ibnd
   REAL(DP)::w1
   !
@@ -97,7 +96,7 @@ SUBROUTINE e_add_rho_collin(psi_, iks)
   ! IF (okvan) CALL sum_bec(iks, current_spin, 1, nbnd, nbnd)
 END SUBROUTINE e_add_rho_collin
 !
-SUBROUTINE e_add_rho_noncolin(psi_, iks)
+SUBROUTINE e_add_rho_noncolin(psi_)
   !< WARN: DO NOT CALL DIRECTLY \
   !< Add charge density to rho%of_r
   !< for noncollinear case
@@ -113,11 +112,10 @@ SUBROUTINE e_add_rho_noncolin(psi_, iks)
   USE uspp, ONLY: okvan
   USE lsda_mod, ONLY: current_spin
   USE noncollin_module, ONLY: domag, npol
-  USE e_wvfct, ONLY: npw, npwx, npol, nbnd
+  USE e_wvfct, ONLY: npw, npwx, npol, nbnd, iks
   USE e_scf, ONLY: e_rho
   IMPLICIT NONE
   COMPLEX(DP), INTENT(IN)::psi_(npwx*npol, nbnd)
-  INTEGER, INTENT(IN) :: iks
   INTEGER::ibnd, ipol
   REAL(DP)::w1
   !
@@ -151,7 +149,7 @@ SUBROUTINE e_add_rho_noncolin(psi_, iks)
   ! IF (okvan) CALL sum_bec(iks, current_spin, 1, nbnd, nbnd)
 END SUBROUTINE e_add_rho_noncolin
 ! ================================================== !
-SUBROUTINE e_add_rho_r_k(psi_, iks)
+SUBROUTINE e_add_rho_r_k(psi_)
   !< Add charge density to rho%of_r
   !< for given k-point
   USE kinds, ONLY: DP
@@ -159,11 +157,10 @@ SUBROUTINE e_add_rho_r_k(psi_, iks)
   USE noncollin_module, ONLY: npol, noncolin
   IMPLICIT NONE
   COMPLEX(DP), INTENT(IN)::psi_(npwx*npol, nbnd)
-  INTEGER, INTENT(IN) :: iks
   IF (noncolin) THEN
-    CALL e_add_rho_noncolin(psi_, iks)
+    CALL e_add_rho_noncolin(psi_)
   ELSE
-    CALL e_add_rho_collin(psi_, iks)
+    CALL e_add_rho_collin(psi_)
   END IF
 END SUBROUTINE e_add_rho_r_k
 ! ================================================== !
@@ -207,15 +204,16 @@ SUBROUTINE e_sync_rho()
 END SUBROUTINE e_sync_rho
 SUBROUTINE e_update_rho()
   !< update rho%of_r and rho%of_g
+  !< using e_evc
   USE kinds, ONLY: DP
   USE klist, ONLY: nks
-  USE e_wvfct, ONLY: iks, e_iks_start
+  USE e_wvfct, ONLY: iks, e_evc, e_iks_start
   USE e_scf, ONLY: e_rho
   IMPLICIT NONE
   e_rho%of_r = 0.0_DP
   DO iks = 1, nks
     CALL e_iks_start()
-    CALL e_add_rho_r_k()
+    CALL e_add_rho_r_k(e_evc(:, :, iks))
   END DO
   CALL e_sync_rho()
 END SUBROUTINE e_update_rho

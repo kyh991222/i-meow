@@ -22,9 +22,9 @@ SUBROUTINE e_init(code)
   CALL memory_report()
   CALL print_ks_ef_homolumo(.FALSE., 0, 0, 0)
   WRITE (stdout, *)
-  WRITE (stdout, '(5X,"==================================================")')
-  WRITE (stdout, '(5X,"=== ", (A), " OUTPUT")') code
-  WRITE (stdout, '(5X,"==================================================")')
+  WRITE (stdout, '("=========================")')
+  WRITE (stdout, '("===== ", (A), " OUTPUT")') code
+  WRITE (stdout, '("=========================")')
   CALL stop_clock('init')
   CALL start_clock('calculation')
 CONTAINS

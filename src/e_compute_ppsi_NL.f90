@@ -31,15 +31,16 @@ SUBROUTINE e_compute_ppsi_NL(psi_, ppsi, ipol, becp, becp2)
   TYPE(bec_type)::becp2
   !
   !> I-MEOW CHANGED
-  CALL start_clock('e_compute_ppsi_NL')
+  CALL start_clock('e_ppsi_NL')
   CALL calbec(npw, vkb, psi_, becp, nbnd)
 
   vers = 0.D0
   vers(ipol) = 1.D0
   CALL e_commutator_Hx_psi(iks, nbnd, vers, becp, becp2, dpsi, psi_)
+  ! CALL commutator_Hx_psi(iks, nbnd, vers, becp, becp2, dpsi)
   !
   ! commutator_Hx_psi calculates [H, x], here we need i/2 [H, x]
   ppsi = ppsi + dpsi*(0.0_DP, 0.5_DP)
   !> I-MEOW CHANGED
-  CALL stop_clock('e_compute_ppsi_NL')
+  CALL stop_clock('e_ppsi_NL')
 END SUBROUTINE e_compute_ppsi_NL

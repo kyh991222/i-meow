@@ -6,7 +6,7 @@ MODULE i_gauge_vel
   LOGICAL::use_tot_fint = .FALSE.
   !< use total internal forces
   !< not impose: total internal forces = 0
-  LOGICAL::lEext
+  LOGICAL::lEext = .FALSE.
   !< flag to use external E-field
   INTEGER::field_type = 0
   !< Field type
@@ -112,6 +112,7 @@ CONTAINS
     REAL(DP)::A_factor, phase
     COMPLEX(DP) :: grids(dffts%nnr), gridd(dfftp%nnr)
     !
+    IF (.NOT. lEext) RETURN
     A_factor = e1/C_RY
     DO ikb = 1, nkb
       CALL wave_g2r(psi_b(1:npw, ikb:ikb), grids, dffts, igk=igk_k(:, iks))

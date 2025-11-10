@@ -91,7 +91,6 @@ SUBROUTINE e_etot()
   etot = eband + etxc + ewld + ehart + deband + etotefield
   IF (okpaw) etot = etot + epaw
   !
-  CALL e_write_ener_info()
   CALL deallocate_bec_type(becp)
   RETURN
 CONTAINS

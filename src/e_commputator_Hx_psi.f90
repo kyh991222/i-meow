@@ -64,10 +64,10 @@ SUBROUTINE e_commutator_Hx_psi(ik, nbnd_calc, vpol, becp1, becp2, dpsi, evc)
                               work(:, :), psc(:, :, :, :), deff_nc(:, :, :, :)
   REAL(DP), ALLOCATABLE :: deff(:, :, :)
 
-  CALL start_clock('commutator_Hx_psi')
+  CALL start_clock('e_Hx_psi')
   !... I-MEOW CHANGED
+  dpsi = (0.D0, 0.D0)
   IF (nkb == 0) go to 111
-  ! dpsi = (0.D0, 0.D0)
   !
   npw = ngk(ik)
   ALLOCATE (gk_vpol(npw), g2k(npw))
@@ -240,6 +240,6 @@ SUBROUTINE e_commutator_Hx_psi(ik, nbnd_calc, vpol, becp1, becp2, dpsi, evc)
   !
 111 CONTINUE
   !
-  CALL stop_clock('commutator_Hx_psi')
+  CALL stop_clock('e_Hx_psi')
   RETURN
 END SUBROUTINE e_commutator_Hx_psi
