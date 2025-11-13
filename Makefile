@@ -1,14 +1,24 @@
 ##############################
-# Edit mods.mk for flags
+# Edit setting.mk for more flags
 ##############################
+# Build target
+define build
+	cd build;	$(MAKE) -j8 $@
+endef
 
 default: all
-all: depend imeow.a
-	@$(call color_echo, Building all...)
+
+all: depend qedeps imeow.a
+
 imeow.a:
-	- ( cd build;$(MAKE) -j8 )
+	@$(call build)
+
 depend:
 	- ( cd build;makedepf90 ../src/*.f90 -b='' >depend.mk )
+
+qedeps:
+	@$(call build)
 clean:
-	- ( cd build;$(MAKE) clean )
+	@$(call build)
 	- ( cd src;rm -f *.i90 *.o *.mod )
+

@@ -1,13 +1,15 @@
+# QE Path
 QE_DIR=../ # relative path to QE root directory
-PRJDIR=$(abspath $(dir $(filter %mods.mk,$(MAKEFILE_LIST)))/$(QE_DIR))
+PRJDIR=$(abspath $(dir $(filter %setting.mk,$(MAKEFILE_LIST)))/$(QE_DIR))
 include $(PRJDIR)/make.inc
 
-# Compiler and linker flags
+# FLAGS
 DFLAGS+=
 FFLAGS+=
 LDFLAGS+=
 
-# Module flags and dependencies
+# Modules
+QE_DEPS= pwlibs
 MODFLAGS= \
 	$(BASEMOD_FLAGS) \
 	$(MOD_FLAG)$(TOPDIR)/PW/src \
@@ -18,7 +20,10 @@ QE_MODS=\
 	$(TOPDIR)/KS_Solvers/libks_solvers.a \
 	$(TOPDIR)/dft-d3/libdftd3qe.a \
 	$(BASEMODS)
-QE_DEPS= pwlibs
+qedeps:
+	if test -n "$(QE_DEPS)" ; then \
+	( cd $(TOPDIR) ; $(MAKE) $(QE_DEPS) || exit 1 ) ; fi
+
 
 # Functions
 KGRN := \033[0;32m
@@ -27,12 +32,10 @@ define color_echo
 	@echo -e "${KGRN}$(1)${KNRM}"
 endef
 
+# Parse Source Files
 SRC_EXT := f90
 define get_objs
 	$(foreach ext,$(SRC_EXT), \
 		$(patsubst %.f90,%.o, \
-			$(notdir $(wildcard ${1}/*.$(ext)))))
+			$(notdir $(wildcard ${1}*.$(ext)))))
 endef
-I_OBJS=$(call get_objs, ../src/)
-
-include depend.mk
