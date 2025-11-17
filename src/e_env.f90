@@ -13,6 +13,9 @@ END SUBROUTINE e_env
 SUBROUTINE e_init(code)
   USE check_stop, ONLY: check_stop_init
   USE io_global, ONLY: stdout
+  USE mp_pools, ONLY: npool
+  USE mp_bands, ONLY: nbgrp
+  USE klist, ONLY: nkstot
   IMPLICIT NONE
   CHARACTER(LEN=*), INTENT(IN) :: code
   CALL check_stop_init()
@@ -21,10 +24,15 @@ SUBROUTINE e_init(code)
   CALL e_summary()
   CALL memory_report()
   CALL print_ks_ef_homolumo(.FALSE., 0, 0, 0)
+  !
+  IF (npool > nkstot) CALL errore('p_setup_pw', '"-nk" > k points', 1)
+  IF (nbgrp > 1) CALL errore('p_setup_pw', 'band parallelization not implemented', 1)
+  !
   WRITE (stdout, *)
   WRITE (stdout, '("=========================")')
   WRITE (stdout, '("===== ", (A), " OUTPUT")') code
   WRITE (stdout, '("=========================")')
+  !
   CALL stop_clock('init')
   CALL start_clock('calculation')
 CONTAINS
