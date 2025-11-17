@@ -92,8 +92,7 @@ SUBROUTINE e_add_rho_collin(psi_)
   !
   ! ... If we have a US pseudopotential we compute here the becsum term
   !
-  ! TODO: check diff.
-  ! IF (okvan) CALL sum_bec(iks, current_spin, 1, nbnd, nbnd)
+  IF (okvan) CALL sum_bec(iks, current_spin, 1, nbnd, nbnd)
 END SUBROUTINE e_add_rho_collin
 !
 SUBROUTINE e_add_rho_noncolin(psi_)
@@ -145,8 +144,7 @@ SUBROUTINE e_add_rho_noncolin(psi_)
   !
   ! ... If we have a US pseudopotential we compute here the becsum term
   !
-  ! TODO: code changes not coresponding to move to imeow.
-  ! IF (okvan) CALL sum_bec(iks, current_spin, 1, nbnd, nbnd)
+  IF (okvan) CALL sum_bec(iks, current_spin, 1, nbnd, nbnd)
 END SUBROUTINE e_add_rho_noncolin
 ! ================================================== !
 SUBROUTINE e_add_rho_r_k(psi_)
@@ -173,9 +171,9 @@ SUBROUTINE e_sync_rho()
   USE fft_rho, ONLY: rho_g2r, rho_r2g
   USE scf, ONLY: rhoz_or_updw
   USE symme, ONLY: sym_rho
-  USE uspp, ONLY: okvan!, becsum
-  ! USE paw_variables, ONLY: okpaw
-  ! USE paw_symmetry, ONLY: PAW_symmetrize
+  USE uspp, ONLY: okvan, becsum
+  USE paw_variables, ONLY: okpaw
+  USE paw_symmetry, ONLY: PAW_symmetrize
   USE lsda_mod, ONLY: lsda
   USE noncollin_module, ONLY: nspin_mag
   USE e_scf, ONLY: e_rho
@@ -186,12 +184,11 @@ SUBROUTINE e_sync_rho()
   CALL rho_r2g(dffts, e_rho%of_r, e_rho%of_g)
   !
   IF (okvan) THEN
-    ! TODO: code changes not coresponding to move to imeow.
-    ! CALL mp_sum(becsum, inter_pool_comm)
-    ! IF (okpaw) THEN
-    !   e_rho%bec(:, :, :) = becsum(:, :, :)
-    !   CALL PAW_symmetrize(e_rho%bec)
-    ! END IF
+    CALL mp_sum(becsum, inter_pool_comm)
+    IF (okpaw) THEN
+      e_rho%bec(:, :, :) = becsum(:, :, :)
+      CALL PAW_symmetrize(e_rho%bec)
+    END IF
     CALL addusdens(e_rho%of_g(:, :))
   END IF
   ! ... symmetrize rho(G)
@@ -206,14 +203,22 @@ SUBROUTINE e_update_rho()
   !< update rho%of_r and rho%of_g
   !< using e_evc
   USE kinds, ONLY: DP
+  USE mp_global, ONLY: intra_bgrp_comm
   USE klist, ONLY: nks
-  USE e_wvfct, ONLY: iks, e_evc, e_iks_start
+  USE uspp, ONLY: okvan, becsum, nkb
+  USE becmod, ONLY: allocate_bec_type, becp, deallocate_bec_type
+  USE e_wvfct, ONLY: nbnd, iks, e_evc, e_iks_start
   USE e_scf, ONLY: e_rho
   IMPLICIT NONE
   e_rho%of_r = 0.0_DP
+  IF (okvan) THEN
+    CALL allocate_bec_type(nkb, nbnd, becp, intra_bgrp_comm)
+    becsum(:, :, :) = 0.D0
+  END IF
   DO iks = 1, nks
     CALL e_iks_start()
     CALL e_add_rho_r_k(e_evc(:, :, iks))
   END DO
   CALL e_sync_rho()
+  IF (okvan) CALL deallocate_bec_type(becp)
 END SUBROUTINE e_update_rho
