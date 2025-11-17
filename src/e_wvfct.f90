@@ -43,25 +43,18 @@ CONTAINS
   SUBROUTINE e_read_wfcs(idx_time)
     !> read wfcs at idx_time to psi
     USE io_files, ONLY: restart_dir, prefix_ => prefix
+    USE input_parameters, ONLY: prefix
     USE pw_restart_new, ONLY: read_collected_wfc
     USE klist, ONLY: nks
     USE wvfct, ONLY: npwx, nbnd
     USE noncollin_module, ONLY: npol
+    USE e_io_input, ONLY: e_set_prefix
     INTEGER, INTENT(IN)::idx_time
-    CHARACTER(LEN=256)::prefix, step_char, dirname
+    CHARACTER(LEN=256)::dirname
     !
-    IF (idx_time /= 0) THEN
-      prefix = prefix_
-      prefix_ = TRIM(prefix)//'_td'//TRIM(step_char)
-    END IF
+    CALL e_set_prefix(idx_time)
     !
-    WRITE (step_char, '(I0)') idx_time
     dirname = restart_dir()
-    !
-    IF (idx_time /= 0) THEN
-      prefix_ = prefix
-    END IF
-    !
     DO iks = 1, nks
       CALL read_collected_wfc(dirname, iks, e_evc(:, :, iks))
     END DO

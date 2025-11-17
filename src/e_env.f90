@@ -41,7 +41,7 @@ CONTAINS
   SUBROUTINE e_setup_pw()
     USE fft_base, ONLY: dfftp
     USE control_flags, ONLY: noinv, gamma_only
-    USE symm_base, ONLY: nosym
+    USE symm_base, ONLY: invsym, nosym
     USE scf, ONLY: v, vrs, vltot, kedtau
     USE wvfct, ONLY: wg, nbnd
     USE gvecs, ONLY: doublegrid
@@ -52,6 +52,7 @@ CONTAINS
     !
     IF (gamma_only) CALL errore('p_setup_pw', 'gamma_only not implemented', 1)
     ! set symmetry flags
+    invsym = .FALSE.
     nosym = .TRUE.
     noinv = .TRUE.
     ! compute total local potential (external+scf)

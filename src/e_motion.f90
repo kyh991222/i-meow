@@ -24,21 +24,43 @@ MODULE e_motion
   PUBLIC::force_new
 
   ! Functions
-  PUBLIC::dealloc_e_motion_vars, e_motion_init
-  PUBLIC::e_move_ions, e_calc_force
+  PUBLIC::e_motion_bcast, e_motion_checkin, e_motion_setup
+  PUBLIC::dealloc_e_motion_vars, e_move_ions, e_calc_force
 CONTAINS
-  SUBROUTINE allocate_e_motion_vars()
-    USE ions_base, ONLY: nat
-    IF (.NOT. ALLOCATED(mass)) ALLOCATE (mass(nat))
-    IF (.NOT. ALLOCATED(e_velo)) ALLOCATE (e_velo(3, nat))
-  END SUBROUTINE allocate_e_motion_vars
+  SUBROUTINE e_motion_bcast(e_mpi_comm)
+    USE mp, ONLY: mp_bcast
+    USE io_global, ONLY: ionode_id
+    INTEGER, INTENT(IN)::e_mpi_comm
+    CALL mp_bcast(lmotion, ionode_id, e_mpi_comm)
+  END SUBROUTINE e_motion_bcast
+  !
+  SUBROUTINE e_motion_checkin()
+    USE input_parameters, ONLY: tprnfor, ion_dynamics
+    USE control_flags, ONLY: lforce => tprnfor
+    lforce = tprnfor
+    IF (.NOT. lmotion) RETURN
+    lforce = .TRUE.
+    SELECT CASE (TRIM(ion_dynamics))
+    CASE ('simple')
+      calc = 'sp'
+    CASE ('verlet')
+      calc = 'vd'
+      CALL errore('p_iosys', 'ion_dynamics verlet is not implmented', 1)
+    CASE ('velocity-verlet')
+      calc = 'wd'
+      CALL errore('p_iosys', 'ion_dynamics velocity-verlet is not implmented', 1)
+    CASE ('langevin')
+      calc = 'ld'
+      CALL errore('p_iosys', 'ion_dynamics langevin is not implmented', 1)
+    CASE ('langevin-smc', 'langevin+smc')
+      calc = 'ls'
+      CALL errore('p_iosys', 'ion_dynamics langevin-smc is not implmented', 1)
+    CASE DEFAULT
+      CALL errore('p_iosys', 'ion_dynamics not supported:'//TRIM(ion_dynamics), 1)
+    END SELECT
+  END SUBROUTINE
   ! ================================================== !
-  SUBROUTINE dealloc_e_motion_vars()
-    IF (ALLOCATED(mass)) DEALLOCATE (mass)
-    IF (ALLOCATED(e_velo)) DEALLOCATE (e_velo)
-  END SUBROUTINE dealloc_e_motion_vars
-  ! ================================================== !
-  SUBROUTINE e_motion_init()
+  SUBROUTINE e_motion_setup()
     USE constants, ONLY: amu_ry
     USE io_files, ONLY: stdout
     USE cell_base, ONLY: alat
@@ -46,7 +68,6 @@ CONTAINS
     INTEGER::iat, ipol
     REAL(DP)::factor
     !
-    IF (.NOT. lmotion) RETURN
     CALL allocate_e_motion_vars()
     IF (.NOT. tionvel) THEN
       WRITE (stdout, *) '    e_motion_init: No initial velocities provided. Setting to zero.'
@@ -77,7 +98,18 @@ CONTAINS
     ELSE
       ndof = 3*nat - 3
     END IF
-  END SUBROUTINE e_motion_init
+  END SUBROUTINE e_motion_setup
+  ! ================================================== !
+  SUBROUTINE allocate_e_motion_vars()
+    USE ions_base, ONLY: nat
+    IF (.NOT. ALLOCATED(mass)) ALLOCATE (mass(nat))
+    IF (.NOT. ALLOCATED(e_velo)) ALLOCATE (e_velo(3, nat))
+  END SUBROUTINE allocate_e_motion_vars
+  !
+  SUBROUTINE dealloc_e_motion_vars()
+    IF (ALLOCATED(mass)) DEALLOCATE (mass)
+    IF (ALLOCATED(e_velo)) DEALLOCATE (e_velo)
+  END SUBROUTINE dealloc_e_motion_vars
   ! ================================================== !
   SUBROUTINE e_move_ions(dt_ry)
     USE mp, ONLY: mp_bcast
