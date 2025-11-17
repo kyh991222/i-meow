@@ -22,7 +22,7 @@ QE_MODS=\
 	$(BASEMODS)
 qedeps:
 	if test -n "$(QE_DEPS)" ; then \
-	( cd $(TOPDIR) ; $(MAKE) $(QE_DEPS) || exit 1 ) ; fi
+	( cd $(TOPDIR) && $(MAKE) $(QE_DEPS) || exit 1 ) ; fi
 
 
 # Functions
