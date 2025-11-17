@@ -14,7 +14,10 @@ imeow.a:
 	@$(call build)
 
 depend:
-	- ( cd build;makedepf90 ../src/*.f90 -b='' >depend.mk )
+	- ( cd build; \
+	if command -v makedepf90 >/dev/null 2>&1; then \
+	  makedepf90 ../src/*.f90 -nosrc -b='' >depend.mk ; \
+	fi )
 
 qedeps:
 	@$(call build)
