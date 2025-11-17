@@ -6,15 +6,20 @@ MODULE e_scf
   PUBLIC::e_rho
   PUBLIC::e_vrs
 CONTAINS
+  ! Ref. PW/src/update_pot.f90
   SUBROUTINE e_update_vrs()
     !< update rho and coresponding v, vrs
     USE fft_base, ONLY: dfftp
     USE klist, ONLY: nks
     USE wvfct, ONLY: iks => current_k
     USE gvecs, ONLY: doublegrid
+    USE gvect, ONLY: ngm, g, eigts1, eigts2, eigts3
     USE scf, ONLY: v, vnew, vltot, kedtau
+    USE vlocal, ONLY: strf
     USE lsda_mod, ONLY: nspin
-    USE ions_base, ONLY: nat
+    USE ions_base, ONLY: nat, tau, nsp, ityp
+    USE cell_base, ONLY: bg
+    USE cellmd, ONLY: lmovecell
     USE dfunct, ONLY: newd
     USE uspp, ONLY: okvan
     USE paw_variables, ONLY: okpaw, ddd_paw
@@ -25,19 +30,20 @@ CONTAINS
     !
     CALL start_clock('e_update_vrs')
     CALL e_update_rho()
+    !
+    IF (lmovecell) CALL scale_h()
+    CALL struc_fact(nat, tau, nsp, ityp, ngm, g, bg, &
+                    dfftp%nr1, dfftp%nr2, dfftp%nr3, strf, eigts1, eigts2, eigts3)
+    CALL set_rhoc()
+    !
     ! ... 1) Compute Hartree and XC contribution is saved in v
     ! ... 2) vnew contains V(new) - V(old)
     e_charge = 0.0_DP
     vnew%of_r(:, :) = v%of_r(:, :)
     CALL e_v_of_rho(e_charge)
     vnew%of_r(:, :) = v%of_r(:, :) - vnew%of_r(:, :)
-    IF (okpaw) THEN
-      CALL PAW_potential(e_rho%bec, ddd_paw, epaw, etot_cmp_paw)
-    END IF
-
-    ! ... Compute total local potential
-    CALL set_vrs(e_vrs, vltot, v%of_r, kedtau, v%kin_r, dfftp%nnr, nspin, doublegrid)
-    IF (okvan) CALL newd()
+    !
+    CALL hinit1()
     CALL stop_clock('e_update_vrs')
   END SUBROUTINE e_update_vrs
 END MODULE e_scf

@@ -19,6 +19,7 @@ SUBROUTINE e_init(code)
   IMPLICIT NONE
   CHARACTER(LEN=*), INTENT(IN) :: code
   CALL check_stop_init()
+  CALL e_setup_pw()
   CALL setup()
   ! print QE & PW informations
   CALL e_summary()
@@ -36,6 +37,39 @@ SUBROUTINE e_init(code)
   CALL stop_clock('init')
   CALL start_clock('calculation')
 CONTAINS
+  !> setup before calling setup
+  SUBROUTINE e_setup_pw()
+    USE fft_base, ONLY: dfftp
+    USE control_flags, ONLY: noinv, gamma_only
+    USE symm_base, ONLY: nosym
+    USE scf, ONLY: v, vrs, vltot, kedtau
+    USE wvfct, ONLY: wg, nbnd
+    USE gvecs, ONLY: doublegrid
+    USE fixed_occ, ONLY: tfixed_occ, f_inp
+    USE ions_base, ONLY: if_pos, nat
+    USE lsda_mod, ONLY: nspin
+    USE noncollin_module, ONLY: noncolin
+    !
+    IF (gamma_only) CALL errore('p_setup_pw', 'gamma_only not implemented', 1)
+    ! set symmetry flags
+    nosym = .TRUE.
+    noinv = .TRUE.
+    ! compute total local potential (external+scf)
+    CALL set_vrs(vrs, vltot, v%of_r, kedtau, v%kin_r, dfftp%nnr, &
+                 nspin, doublegrid)
+    ! Occupations
+    IF (tfixed_occ) THEN
+      IF (noncolin) THEN
+        ALLOCATE (f_inp(nbnd, 1))
+      ELSE
+        ALLOCATE (f_inp(nbnd, nspin))
+      END IF
+      f_inp = wg
+    END IF
+    ALLOCATE (if_pos(3, nat))
+    if_pos = 1
+  END SUBROUTINE e_setup_pw
+  ! ================================================== !
   SUBROUTINE e_summary()
     USE klist, ONLY: nkstot, lgauss, smearing, degauss, ltetra
     USE cell_base, ONLY: celldm, at, bg
