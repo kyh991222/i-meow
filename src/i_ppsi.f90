@@ -113,27 +113,33 @@ CONTAINS
     COMPLEX(DP), INTENT(OUT)::p_psi(npwx*npol, nbnd, 3)
     COMPLEX(DP), INTENT(OUT)::p_mat(nbnd, nbnd, 3)
     COMPLEX(DP), ALLOCATABLE::ppsi_us(:, :)
-    COMPLEX(DP)::ppsi(npwx*npol, nbnd)
+    COMPLEX(DP), ALLOCATABLE::ppsi_nl(:, :)
     REAL(DP)::jet
     INTEGER::ibnd, jbnd, ipw, ipol
-    LOGICAL::lNonlocal_tmp
     COMPLEX(DP)::zc = (0.0_DP, 0.5_DP)
     !
     p_mat = (0.0_DP, 0.0_DP)
     p_psi = (0.0_DP, 0.0_DP)
     CALL i_ppsi_becp_init()
-    lNonlocal_tmp = lNonlocal
     IF (lUS) THEN
       ALLOCATE (ppsi_us(npwx*npol, nbnd))
-      lNonlocal = .FALSE.
+      ALLOCATE (ppsi_nl(npwx*npol, nbnd))
     END IF
     !
     DO ipol = 1, 3
-      IF (lUS) THEN
-        !> Compute becp2.
-        !> TODO: seperate compute of ppsi_NL and becp2
-        ppsi = (0.0_DP, 0.0_DP)
-        CALL e_compute_ppsi_NL(psi_, ppsi, ipol, becp1, becp2)
+      IF (.NOT. lUS) THEN
+        CALL i_calc_ppsi(psi_, p_psi(:, :, ipol), ipol)
+      ELSE
+        IF (lMomentum) THEN
+          CALL i_ppsi_kGA(psi_, p_psi(:, :, ipol), ipol)
+        END IF
+        !
+        ppsi_nl = (0.0_DP, 0.0_DP)
+        CALL e_compute_ppsi_NL(psi_, ppsi_nl, ipol, becp1, becp2)
+        IF (lNonlocal) THEN
+          p_psi(:, :, ipol) = p_psi(:, :, ipol) + ppsi_nl
+        END IF
+        !
         CALL e_compute_ppsi_US(ppsi_us, ipol, becp1, becp2)
         CALL i_observ_G(psi_, ppsi_us, p_mat(:, :, ipol))
         DO jbnd = 1, nbnd
@@ -141,16 +147,14 @@ CONTAINS
           p_mat(1:nbnd, jbnd, ipol) = p_mat(1:nbnd, jbnd, ipol)*zc*(et(1:nbnd, iks) - jet)
         END DO
       END IF
-      CALL i_calc_ppsi(psi_, p_psi(:, :, ipol), ipol)
-      IF (lUS) THEN
-        p_psi(:, :, ipol) = p_psi(:, :, ipol) + ppsi
-      END IF
-      CALL i_observ_G(psi_, p_psi(:, :, ipol), p_mat(:, :, ipol))
       !
+      CALL i_observ_G(psi_, p_psi(:, :, ipol), p_mat(:, :, ipol))
     END DO
     !
-    IF (lUS) DEALLOCATE (ppsi_us)
-    lNonlocal = lNonlocal_tmp
+    IF (lUS) THEN
+      DEALLOCATE (ppsi_us)
+      DEALLOCATE (ppsi_nl)
+    END IF
     CALL i_ppsi_becp_fin()
     CALL mp_sum(p_mat, intra_bgrp_comm)
   END SUBROUTINE i_compute_pmat
