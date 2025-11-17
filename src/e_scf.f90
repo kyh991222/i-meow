@@ -26,15 +26,18 @@ CONTAINS
     USE paw_onecenter, ONLY: PAW_potential
     USE ener, ONLY: epaw
     USE e_wvfct, ONLY: e_iks_start
+    USE e_motion, ONLY: lmotion
     REAL(DP)::etot_cmp_paw(nat, 2, 2)
     !
     CALL start_clock('e_update_vrs')
     CALL e_update_rho()
     !
-    IF (lmovecell) CALL scale_h()
-    CALL struc_fact(nat, tau, nsp, ityp, ngm, g, bg, &
-                    dfftp%nr1, dfftp%nr2, dfftp%nr3, strf, eigts1, eigts2, eigts3)
-    CALL set_rhoc()
+    IF (lmotion) THEN
+      IF (lmovecell) CALL scale_h()
+      CALL struc_fact(nat, tau, nsp, ityp, ngm, g, bg, &
+                      dfftp%nr1, dfftp%nr2, dfftp%nr3, strf, eigts1, eigts2, eigts3)
+      CALL set_rhoc()
+    END IF
     !
     ! ... 1) Compute Hartree and XC contribution is saved in v
     ! ... 2) vnew contains V(new) - V(old)
