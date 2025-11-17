@@ -24,8 +24,9 @@ CONTAINS
     USE io_files, ONLY: stdout
     USE uspp, ONLY: okvan
     CHARACTER(LEN=100)::msg
+    IF (lUS) lUS = okvan
     IF (.NOT. (lMomentum .OR. lNonlocal &
-               .OR. (lUS .AND. okvan))) THEN
+               .OR. lUS)) THEN
       CALL errore('i_ppsi_init', &
                   "At least one of lMomentum, lNonlocal, lUS must be .TRUE.", &
                   1)
@@ -78,7 +79,7 @@ CONTAINS
     CALL stop_clock('i_ppsi_kGA')
   END SUBROUTINE i_ppsi_kGA
   ! ==================================================
-  !> w/o allocation & initialization
+  !> ppsi (req. init.)
   SUBROUTINE i_calc_ppsi(psi_, p_psi, ipol)
     COMPLEX(DP), INTENT(IN)::psi_(npwx*npol, nbnd)
     COMPLEX(DP), INTENT(OUT)::p_psi(npwx*npol, nbnd)
@@ -93,6 +94,7 @@ CONTAINS
     !
   END SUBROUTINE i_calc_ppsi
   !
+  !> ppsi (auto init.)
   SUBROUTINE i_compute_ppsi(psi_, p_psi, ipol)
     COMPLEX(DP), INTENT(IN)::psi_(npwx*npol, nbnd)
     COMPLEX(DP), INTENT(OUT)::p_psi(npwx*npol, nbnd)
@@ -107,7 +109,6 @@ CONTAINS
     USE mp, ONLY: mp_sum
     USE mp_bands, ONLY: intra_bgrp_comm
     USE wavefunctions, ONLY: psi_ => evc
-    USE uspp, ONLY: okvan
     COMPLEX(DP), INTENT(OUT)::p_psi(npwx*npol, nbnd, 3)
     COMPLEX(DP), INTENT(OUT)::p_mat(nbnd, nbnd, 3)
     INTEGER::ipol
@@ -115,9 +116,11 @@ CONTAINS
     IF (.NOT. lUS) THEN
       p_psi = (0.0_DP, 0.0_DP)
       p_mat = (0.0_DP, 0.0_DP)
+      CALL i_ppsi_becp_init()
       DO ipol = 1, 3
-        CALL i_compute_ppsi(psi_, p_psi(:, :, ipol), ipol)
+        CALL i_calc_ppsi(psi_, p_psi(:, :, ipol), ipol)
       END DO
+      CALL i_ppsi_becp_fin()
       CALL i_observ_G_pol(p_psi, p_mat)
       CALL mp_sum(p_mat, intra_bgrp_comm)
     ELSE
@@ -131,7 +134,6 @@ CONTAINS
     USE kinds, ONLY: DP
     USE mp, ONLY: mp_sum
     USE mp_bands, ONLY: intra_bgrp_comm
-    USE uspp, ONLY: okvan
     USE wavefunctions, ONLY: evc
     USE io_files, ONLY: restart_dir
     USE e_wvfct, ONLY: nbnd, npwx, npol, iks
@@ -164,7 +166,7 @@ CONTAINS
       CALL compute_ppsi(ppsi, ppsi_us, iks, ipol, nbnd, 1)
       CALL stop_clock('compute_ppsi')
       !... \sum_G evc^H * ppsi_us * i/2(et_m - et_n)
-      IF (okvan) THEN
+      IF (lUS) THEN
         CALL zgemm('C', 'N', nbnd, nbnd, ndim, za, evc(1, 1), SIZE(evc, 1), &
                    ppsi_us(1, 1), SIZE(ppsi_us, 1), &
                    zb, p_mat(1, 1, ipol), nbnd)
@@ -206,10 +208,9 @@ CONTAINS
   !   USE wvfct, ONLY: et
   !   USE wavefunctions, ONLY: psi_ => evc
   !   USE noncollin_module, ONLY: noncolin
-  !   USE uspp, ONLY: okvan
   !   COMPLEX(DP), INTENT(OUT)::p_psi(npwx*npol, nbnd, 3)
   !   COMPLEX(DP), INTENT(OUT)::p_mat(nbnd, nbnd, 3)
-  !   COMPLEX(DP)::ppsi_us(npwx*npol, nbnd)
+  !   COMPLEX(DP), ALLOCATABLE::ppsi_us(:, :)
   !   REAL(DP)::jet
   !   INTEGER::ibnd, jbnd, ipw, ipol
   !   LOGICAL::lNonlocal_tmp
@@ -218,10 +219,11 @@ CONTAINS
   !   p_mat = (0.0_DP, 0.0_DP)
   !   p_psi = (0.0_DP, 0.0_DP)
   !   CALL i_ppsi_becp_init()
+  !   IF (lUS) ALLOCATE (ppsi_us(npwx*npol, nbnd))
   !   lNonlocal_tmp = lNonlocal
   !   !
   !   DO ipol = 1, 3
-  !     IF (lUS .AND. okvan) THEN
+  !     IF (lUS) THEN
   !       !> Compute becp2.
   !       !> TODO: seperate compute of ppsi_NL and becp2
   !       CALL e_compute_ppsi_NL(psi_, p_psi(:, :, ipol), ipol, becp1, becp2)
@@ -239,6 +241,7 @@ CONTAINS
   !   END DO
   !   !
   !   lNonlocal = lNonlocal_tmp
+  !   IF (lUS) DEALLOCATE (ppsi_us)
   !   CALL i_ppsi_becp_fin()
   !   CALL mp_sum(p_mat, intra_bgrp_comm)
   ! END SUBROUTINE i_compute_pmat
@@ -261,12 +264,12 @@ CONTAINS
   ! ================================================== !
   SUBROUTINE i_ppsi_becp_init()
     USE klist, ONLY: igk_k, xk
-    USE uspp, ONLY: nkb, vkb, okvan
+    USE uspp, ONLY: nkb, vkb
     USE uspp_init, ONLY: init_us_2
     USE becmod, ONLY: allocate_bec_type
     USE i_gauge_vel, ONLY: i_Eext_gauge
     !
-    IF (lNonlocal .OR. (lUS .AND. okvan)) THEN
+    IF (lNonlocal .OR. lUS) THEN
       CALL allocate_bec_type(nkb, nbnd, becp1)
       CALL allocate_bec_type(nkb, nbnd, becp2)
       CALL init_us_2(npw, igk_k(1, iks), xk(1, iks), vkb)
@@ -275,9 +278,8 @@ CONTAINS
   END SUBROUTINE i_ppsi_becp_init
   !
   SUBROUTINE i_ppsi_becp_fin()
-    USE uspp, ONLY: okvan
     USE becmod, ONLY: deallocate_bec_type
-    IF (lNonlocal .OR. (lUS .AND. okvan)) THEN
+    IF (lNonlocal .OR. lUS) THEN
       CALL deallocate_bec_type(becp1)
       CALL deallocate_bec_type(becp2)
     END IF
