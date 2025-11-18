@@ -155,11 +155,13 @@ SUBROUTINE e_add_rho_r_k(psi_)
   USE noncollin_module, ONLY: npol, noncolin
   IMPLICIT NONE
   COMPLEX(DP), INTENT(IN)::psi_(npwx*npol, nbnd)
+  CALL start_clock('e_add_rho_r_k')
   IF (noncolin) THEN
     CALL e_add_rho_noncolin(psi_)
   ELSE
     CALL e_add_rho_collin(psi_)
   END IF
+  CALL stop_clock('e_add_rho_r_k')
 END SUBROUTINE e_add_rho_r_k
 ! ================================================== !
 SUBROUTINE e_sync_rho()
@@ -178,6 +180,7 @@ SUBROUTINE e_sync_rho()
   USE noncollin_module, ONLY: nspin_mag
   USE e_scf, ONLY: e_rho
   IMPLICIT NONE
+  CALL start_clock('e_sync_rho')
   ! ... sum charge density over pools
   CALL mp_sum(e_rho%of_r, inter_pool_comm)
   ! ... bring the unsymmetrized rho(r) to G-space
@@ -198,6 +201,7 @@ SUBROUTINE e_sync_rho()
   ! ... if LSDA rho%of_r and rho%of_g are converted from (up,dw) to
   ! ... (up+dw,up-dw) format.
   IF (lsda) CALL rhoz_or_updw(e_rho, 'r_and_g', '->rhoz')
+  CALL stop_clock('e_sync_rho')
 END SUBROUTINE e_sync_rho
 SUBROUTINE e_update_rho()
   !< update rho%of_r and rho%of_g
@@ -222,3 +226,11 @@ SUBROUTINE e_update_rho()
   CALL e_sync_rho()
   IF (okvan) CALL deallocate_bec_type(becp)
 END SUBROUTINE e_update_rho
+!================================================== !
+SUBROUTINE e_rho_print_clock()
+  USE io_files, ONLY: stdout
+  IMPLICIT NONE
+  WRITE (stdout, '(/5x,"Called by e_rho:")')
+  CALL print_clock('e_add_rho_r_k')
+  CALL print_clock('e_sync_rho')
+END SUBROUTINE e_rho_print_clock
