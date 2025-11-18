@@ -56,6 +56,7 @@ CONTAINS
     !
     CALL e_set_prefix(idx_time)
     CALL read_file_new(needwf)
+    CALL e_para_check()
     nwordwfc = nbnd*npwx*npol
   END SUBROUTINE e_read_qe
 END MODULE e_io_input

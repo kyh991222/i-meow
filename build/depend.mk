@@ -9,6 +9,7 @@ e_force_us.o : e_wvfct.o
 e_hs_1psi.o : 
 e_io_input.o : 
 e_motion.o : 
+e_para.o : 
 e_posi.o : 
 e_punch.o : 
 e_rho.o : e_scf.o e_wvfct.o 
