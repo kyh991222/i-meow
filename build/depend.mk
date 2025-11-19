@@ -17,6 +17,7 @@ e_scf.o : e_motion.o e_wvfct.o
 e_v_of_rho.o : 
 e_write_collected_wfc.o : e_wvfct.o 
 e_wvfct.o : e_io_input.o 
+i_angular.o : i_ppsi.o i_var.o e_wvfct.o i_const.o 
 i_const.o : 
 i_g2kin.o : i_gauge_vel.o 
 i_gauge_vel.o : e_posi.o i_const.o 
