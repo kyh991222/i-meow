@@ -104,12 +104,12 @@ CONTAINS
     CALL i_ppsi_becp_fin()
   END SUBROUTINE i_compute_ppsi
   ! ================================================== !
-  SUBROUTINE i_compute_pmat(p_psi, p_mat)
+  SUBROUTINE i_compute_pmat(psi_, p_psi, p_mat)
     USE mp, ONLY: mp_sum
     USE mp_global, ONLY: intra_bgrp_comm
     USE wvfct, ONLY: et
-    USE wavefunctions, ONLY: psi_ => evc
     USE noncollin_module, ONLY: noncolin
+    COMPLEX(DP), INTENT(IN)::psi_(npwx*npol, nbnd)
     COMPLEX(DP), INTENT(OUT)::p_psi(npwx*npol, nbnd, 3)
     COMPLEX(DP), INTENT(OUT)::p_mat(nbnd, nbnd, 3)
     COMPLEX(DP), ALLOCATABLE::ppsi_us(:, :)

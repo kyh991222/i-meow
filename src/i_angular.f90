@@ -48,7 +48,7 @@ CONTAINS
     COMPLEX(DP), INTENT(IN)::psi_(npwx*npol, nbnd)
     COMPLEX(DP), INTENT(OUT)::S_psi(npwx*npol, nbnd)
     INTEGER, INTENT(IN)::apol
-    CALL i_pauli(psi_, S_psi, apol)
+    CALL i_Pauli(psi_, S_psi, apol)
     S_psi = S_psi*(hbar/2) !< S = (hbar/2)sigma
   END SUBROUTINE i_Spin
   ! ================================================== !
