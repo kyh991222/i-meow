@@ -9,11 +9,12 @@
 !
 SUBROUTINE get_rho(rho_loc, nrxxs_loc, w1_loc, psic_loc)
   USE kinds, ONLY: DP
+  USE fft_base, ONLY: dfftp
   IMPLICIT NONE
   INTEGER :: nrxxs_loc
-  REAL(DP) :: rho_loc(nrxxs_loc)
+  REAL(DP) :: rho_loc(dfftp%nnr)
   REAL(DP) :: w1_loc
-  COMPLEX(DP) :: psic_loc(nrxxs_loc)
+  COMPLEX(DP) :: psic_loc(dfftp%nnr)
   INTEGER :: ir
   !$omp parallel do
   DO ir = 1, nrxxs_loc
@@ -28,11 +29,12 @@ END SUBROUTINE get_rho
 !
 SUBROUTINE get_rho_domag(rho_loc, nrxxs_loc, w1_loc, psic_loc)
   USE kinds, ONLY: DP
+  USE fft_base, ONLY: dfftp
   IMPLICIT NONE
   INTEGER :: nrxxs_loc
-  REAL(DP) :: rho_loc(nrxxs_loc, 4)
+  REAL(DP) :: rho_loc(dfftp%nnr, 4)
   REAL(DP) :: w1_loc
-  COMPLEX(DP) :: psic_loc(nrxxs_loc, 2)
+  COMPLEX(DP) :: psic_loc(dfftp%nnr, 2)
   INTEGER :: ir
   !$omp parallel do
   DO ir = 1, nrxxs_loc
