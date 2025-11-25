@@ -3,9 +3,11 @@ MODULE i_var
   IMPLICIT NONE
   PUBLIC
   !... small values (epsilons) for various comparisons
-  REAL(DP)::eps_et = 1.0E-12
+  REAL(DP)::eps_wg = 1.0D-20
+  !< occupation number smaller than this is considered zero
+  REAL(DP)::eps_et = 1.0D-12
   !< consider eigenvalues degenerate if their difference is smaller than this
-  REAL(DP)::eps_drho = 1.0E-8
+  REAL(DP)::eps_drho = 1.0D-8
   !< consider charge density converged if drho < eps_drho
 CONTAINS
   SUBROUTINE i_var_bcast(e_mpi_comm)
