@@ -36,8 +36,6 @@ CONTAINS
     USE constants, ONLY: BOHR_RADIUS_ANGS
     USE io_files, ONLY: stdout, ionode
     USE i_const, ONLY: E_ry2si
-    INTEGER, EXTERNAL::find_free_unit
-    INTEGER::iunEfield
     !
     lEext = .TRUE.
     WRITE (stdout, "(5X,A,I)") 'Field type:', field_type
