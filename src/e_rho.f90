@@ -17,15 +17,15 @@ SUBROUTINE e_add_rho_r_k(psi_)
   COMPLEX(DP), INTENT(IN)::psi_(npwx*npol, nbnd)
   CALL start_clock('e_add_rho_r_k')
   IF (noncolin) THEN
-    CALL e_add_rho_noncolin(psi_)
+    CALL e_add_rho_noncolin()
   ELSE
-    CALL e_add_rho_collin(psi_)
+    CALL e_add_rho_collin()
   END IF
   CALL stop_clock('e_add_rho_r_k')
 CONTAINS
   !> Add charge density to rho%of_r
   !> for collinear case
-  SUBROUTINE e_add_rho_collin(psi_)
+  SUBROUTINE e_add_rho_collin()
     USE kinds, ONLY: DP
     USE fft_base, ONLY: dffts
     USE fft_wave, ONLY: wave_g2r
@@ -37,7 +37,6 @@ CONTAINS
     USE lsda_mod, ONLY: current_spin
     USE e_wvfct, ONLY: npw, npwx, npol, nbnd, iks
     USE e_scf, ONLY: e_rho
-    COMPLEX(DP), INTENT(IN)::psi_(npwx*npol, nbnd)
     INTEGER::ibnd
     REAL(DP)::w1
     !
@@ -59,7 +58,7 @@ CONTAINS
     IF (okvan) CALL sum_bec(iks, current_spin, 1, nbnd, nbnd)
   END SUBROUTINE e_add_rho_collin
   ! ================================================== !
-  SUBROUTINE e_add_rho_noncolin(psi_)
+  SUBROUTINE e_add_rho_noncolin()
     !< WARN: DO NOT CALL DIRECTLY \
     !< Add charge density to rho%of_r
     !< for noncollinear case
@@ -76,7 +75,6 @@ CONTAINS
     USE noncollin_module, ONLY: domag, npol
     USE e_wvfct, ONLY: npw, npwx, npol, nbnd, iks
     USE e_scf, ONLY: e_rho
-    COMPLEX(DP), INTENT(IN)::psi_(npwx*npol, nbnd)
     INTEGER::ibnd, ipol
     REAL(DP)::w1
     !
@@ -115,10 +113,11 @@ CONTAINS
   !
   SUBROUTINE get_rho(rho_loc, nrxxs_loc, w1_loc, psic_loc)
     USE kinds, ONLY: DP
+    USE fft_base, ONLY: dfftp
     INTEGER :: nrxxs_loc
-    REAL(DP) :: rho_loc(:)
+    REAL(DP) :: rho_loc(dfftp%nnr)
     REAL(DP) :: w1_loc
-    COMPLEX(DP) :: psic_loc(:)
+    COMPLEX(DP) :: psic_loc(dfftp%nnr)
     INTEGER :: ir
     !$omp parallel do
     DO ir = 1, nrxxs_loc
@@ -133,10 +132,11 @@ CONTAINS
   ! ================================================== !
   SUBROUTINE get_rho_domag(rho_loc, nrxxs_loc, w1_loc, psic_loc)
     USE kinds, ONLY: DP
+    USE fft_base, ONLY: dfftp
     INTEGER :: nrxxs_loc
-    REAL(DP) :: rho_loc(:, :)
+    REAL(DP) :: rho_loc(dfftp%nnr, 4)
     REAL(DP) :: w1_loc
-    COMPLEX(DP) :: psic_loc(:, :)
+    COMPLEX(DP) :: psic_loc(dfftp%nnr, 2)
     INTEGER :: ir
     !$omp parallel do
     DO ir = 1, nrxxs_loc
