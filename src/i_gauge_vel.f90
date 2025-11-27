@@ -39,7 +39,7 @@ CONTAINS
     !
     lEext = .TRUE.
     WRITE (stdout, "(5X,A,I)") 'Field type:', field_type
-    WRITE (stdout, "(5X,A,3F)") 'E_amp(V/Angstrom):', E_amp
+    WRITE (stdout, "(5X,A,3(1X,D12.5))") '- E_amp(V/Angstrom):', E_amp
     !
     SELECT CASE (field_type)
     CASE (0)

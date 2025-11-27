@@ -70,10 +70,13 @@ CONTAINS
     !
     CALL allocate_e_motion_vars()
     IF (.NOT. tionvel) THEN
-      WRITE (stdout, *) '    e_motion_init: No initial velocities provided. Setting to zero.'
+      WRITE (stdout, '(5X,A)') 'e_motion_init'
+      WRITE (stdout, '(5X,A)') '- No initial velocities provided.'
+      WRITE (stdout, '(5X,A)') '- Setting to zero.'
       e_velo = 0.0_DP
     ELSE
-      WRITE (stdout, *) '    e_motion_init: Initial velocities provided.'
+      WRITE (stdout, '(5X,A)') 'e_motion_init'
+      WRITE (stdout, '(5X,A)') '- Initial velocities provided.'
       DO iat = 1, nat
         factor = DSQRT(2.0D0/amass(ityp(iat))/amu_ry)/alat
         DO ipol = 1, 3
