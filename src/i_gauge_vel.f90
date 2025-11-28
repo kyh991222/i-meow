@@ -25,15 +25,17 @@ CONTAINS
     CALL mp_bcast(E_amp, ionode_id, intra_image_comm)
     !
     IF (field_type == 0) RETURN
-    IF (field_type < 0 .OR. field_type > 2) &
+    IF (field_type < 0) THEN
+      ! nothing
+    ELSE IF (field_type > 2) THEN
       CALL errore('i_Eext_checkin', 'field_type must be between 0 and 2', 1)
+    END IF
     !
     IF (ALL(E_amp == 0)) &
       CALL errore('i_Eext_checkin', 'No E_amp with but field_type given.', 1)
   END SUBROUTINE i_Eext_bcast
   ! ==================================================
   SUBROUTINE i_Eext_setup()
-    USE constants, ONLY: BOHR_RADIUS_ANGS
     USE io_files, ONLY: stdout, ionode
     USE i_const, ONLY: E_ry2si
     !
@@ -50,7 +52,11 @@ CONTAINS
       vec_pot = 0.0_DP
       E_current = 0.0_DP
     CASE (1)
+      WRITE (stdout, "(5X,A)") "- Vector Potential Gauge"
     CASE (2)
+      WRITE (stdout, "(5X,A)") "- immediate DC field"
+    CASE (-1)
+      WRITE (stdout, "(5X,A)") "- Test for ERF DC field (i-meow v0.2.11)"
     END SELECT
     !
     ! V/Angstrom to atomic unit
@@ -128,21 +134,35 @@ CONTAINS
     END DO
   END SUBROUTINE i_Eext_gauge
   ! ==================================================
-  SUBROUTINE i_Eext_calc(time_ry)
-    USE i_const, ONLY: C_RY
-    REAL(DP)::time_ry
+  SUBROUTINE i_Eext_calc(t)
+    USE constants, ONLY: pi
+    USE i_const, ONLY: C_RY, FS_RY
+    REAL(DP), INTENT(IN)::t ! time (Ryd. unit)
+    REAL(DP)::tau, a, b
     !
     SELECT CASE (field_type)
     CASE (1)
-      ! A(t) = A_0 = -c(E_0)
       ! E(t) = 0
-      vec_pot = -C_RY*E_amp
+      ! A(t) = A_0 = -c(E_0)
       E_current = 0
+      vec_pot = -C_RY*E_amp
     CASE (2)
-      ! A(t) = A*t = -c(E_0)*t
       ! E(t) = E_0
-      vec_pot = -C_RY*E_amp*time_ry
+      ! A(t) = A*t = -c(E_0)*t
       E_current = E_amp
+      vec_pot = -C_RY*E_amp*t
+    CASE (-1)
+      ! E(t) = E_0 [1+erf(at-b)]/2
+      ! A(t) = A_0 [t + (t-b/a)*erf(at-b)+b/a*erf(-b) &
+      !    + [1/a/sqrt(pi)]{exp[-(at-b)^2]-exp[-b^2]}]/2
+      tau = 10*FS_RY
+      a = 4/tau
+      b = 2.5
+      E_current = E_amp*(1 + ERF(a*t - b))/2
+      vec_pot = -C_RY*E_amp/2 &
+                *(t &
+                  + (t - b/a)*ERF(a*t - b) + b/a*ERF(-b) &
+                  + (1/a/SQRT(pi))*(EXP(-(a*t - b)**2) - EXP(-b**2)))
     END SELECT
   END SUBROUTINE i_Eext_calc
   ! ==================================================
