@@ -68,14 +68,16 @@ CONTAINS
     INTEGER::iat, ipol
     REAL(DP)::factor
     !
+    IF (.NOT. lmotion) RETURN
+    !
     CALL allocate_e_motion_vars()
     IF (.NOT. tionvel) THEN
-      WRITE (stdout, '(5X,A)') 'e_motion_init'
+      WRITE (stdout, '(5X,A)') "Atomic Motion Calculation Enabled"
       WRITE (stdout, '(5X,A)') '- No initial velocities provided.'
       WRITE (stdout, '(5X,A)') '- Setting to zero.'
       e_velo = 0.0_DP
     ELSE
-      WRITE (stdout, '(5X,A)') 'e_motion_init'
+      WRITE (stdout, '(5X,A)') "Atomic Motion Calculation Enabled"
       WRITE (stdout, '(5X,A)') '- Initial velocities provided.'
       DO iat = 1, nat
         factor = DSQRT(2.0D0/amass(ityp(iat))/amu_ry)/alat
@@ -91,7 +93,6 @@ CONTAINS
     IF (ALLOCATED(rd_vel)) DEALLOCATE (rd_vel)
     ALLOCATE (force_old(3, nat))
 
-    WRITE (stdout, '(/,5X,"Atomic Motion Calculation")')
     ! ... masses in rydberg atomic units
     mass(1:nat) = amass(ityp(1:nat))*amu_ry
     total_mass = SUM(mass)
