@@ -38,8 +38,11 @@ CONTAINS
     USE i_const, ONLY: E_ry2si
     !
     lEext = .TRUE.
-    WRITE (stdout, "(5X,A,I)") 'Field type:', field_type
-    WRITE (stdout, "(5X,A,3(1X,D12.5))") '- E_amp(V/Angstrom):', E_amp
+    IF (field_type /= 0) THEN
+      WRITE (stdout, "(5X,A)") "External Fields"
+      WRITE (stdout, "(5X,A,I3)") '- Field type: ', field_type
+      WRITE (stdout, "(5X,A,3(1X,D12.5))") '- E_amp(V/Angstrom):', E_amp
+    END IF
     !
     SELECT CASE (field_type)
     CASE (0)
@@ -48,8 +51,6 @@ CONTAINS
       E_current = 0.0_DP
     CASE (1)
     CASE (2)
-    CASE default
-      CALL errore('i_Eext_init', 'Unknown field_type', 1)
     END SELECT
     !
     ! V/Angstrom to atomic unit

@@ -21,10 +21,11 @@ CONTAINS
   SUBROUTINE i_var_setup()
     USE constants, ONLY: RYTOEV
     USE io_files, ONLY: stdout
-    WRITE (stdout, 3051) "eps_wg: ", eps_wg
-    WRITE (stdout, 3051) "eps_et: ", eps_et
-    WRITE (stdout, 3051) "eps_drho: ", eps_drho
+    WRITE (stdout, 3051) "Small Values (Some values may not be used.)"
+    WRITE (stdout, 3051) "- eps_wg: ", eps_wg
+    WRITE (stdout, 3051) "- eps_et: ", eps_et
+    WRITE (stdout, 3051) "- eps_drho: ", eps_drho
     eps_et = eps_et/RYTOEV
-3051 FORMAT(5X, A, D15.6)
+3051 FORMAT(5X, A, D12.5)
   END SUBROUTINE i_var_setup
 END MODULE i_var
