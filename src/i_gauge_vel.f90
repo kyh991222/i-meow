@@ -43,7 +43,7 @@ CONTAINS
     IF (field_type /= 0) THEN
       WRITE (stdout, "(5X,A)") "External Fields"
       WRITE (stdout, "(5X,A,I3)") '- Field type: ', field_type
-      WRITE (stdout, "(5X,A,3(1X,D12.5))") '- E_amp(V/Angstrom):', E_amp
+      WRITE (stdout, "(5X,A,3(1X,1PE12.5))") '- E_amp(V/Angstrom):', E_amp
     END IF
     !
     SELECT CASE (field_type)
