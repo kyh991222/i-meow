@@ -55,16 +55,19 @@ CONTAINS
     CALL set_vrs(vrs, vltot, v%of_r, kedtau, v%kin_r, dfftp%nnr, nspin, &
                  doublegrid)
     !
-    IF (okpaw) THEN
-      CALL PAW_potential(rho%bec, ddd_paw)
-      CALL PAW_symmetrize_ddd(ddd_paw)
-    END IF
+    !... TODO: not properly implemented yet
+    ! IF (okpaw) THEN
+    !   CALL compute_becsum(1) !< TODO: it contains get_buffer
+    !... TODO: evc from argument
+    !   CALL PAW_potential(rho%bec, ddd_paw)
+    !   CALL PAW_symmetrize_ddd(ddd_paw)
+    ! END IF
     !
-    IF (.NOT. use_gpu) CALL newd()
-    IF (use_gpu) CALL newd_gpu()
-    !
-    IF (lda_plus_u) CALL orthoUwfc(.FALSE.)
-    IF (use_wannier) CALL orthoatwfc(.TRUE.)
+    ! IF (.NOT. use_gpu) CALL newd()
+    ! IF (use_gpu) CALL newd_gpu()
+    ! !
+    ! IF (lda_plus_u) CALL orthoUwfc(.FALSE.)
+    ! IF (use_wannier) CALL orthoatwfc(.TRUE.)
 
     CALL stop_clock('e_update_vrs')
   END SUBROUTINE e_update_vrs

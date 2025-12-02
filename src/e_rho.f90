@@ -55,7 +55,8 @@ CONTAINS
     !
     ! ... If we have a US pseudopotential we compute here the becsum term
     !
-    IF (okvan) CALL sum_bec(iks, current_spin, 1, nbnd, nbnd)
+    ! TODO: not implemented properly
+    ! IF (okvan) CALL sum_bec(iks, current_spin, 1, nbnd, nbnd)
   END SUBROUTINE e_add_rho_collin
   ! ================================================== !
   SUBROUTINE e_add_rho_noncolin()
@@ -104,8 +105,8 @@ CONTAINS
     !
     ! ... If we have a US pseudopotential we compute here the becsum term
     !
-    IF (okvan) CALL sum_bec(iks, current_spin, 1, nbnd, nbnd)
-
+    ! TODO: not implemented properly
+    ! IF (okvan) CALL sum_bec(iks, current_spin, 1, nbnd, nbnd)
   END SUBROUTINE e_add_rho_noncolin
   ! ================================================== !
   !
@@ -181,14 +182,15 @@ SUBROUTINE e_sync_rho()
   ! ... bring the unsymmetrized rho(r) to G-space
   CALL rho_r2g(dffts, e_rho%of_r, e_rho%of_g)
   !
-  IF (okvan) THEN
-    CALL mp_sum(becsum, inter_pool_comm)
-    IF (okpaw) THEN
-      e_rho%bec(:, :, :) = becsum(:, :, :)
-      CALL PAW_symmetrize(e_rho%bec)
-    END IF
-    CALL addusdens(e_rho%of_g(:, :))
-  END IF
+  ! TODO: not implemented properly
+  ! IF (okvan) THEN
+  !   CALL mp_sum(becsum, inter_pool_comm)
+  !   IF (okpaw) THEN
+  !     e_rho%bec(:, :, :) = becsum(:, :, :)
+  !     CALL PAW_symmetrize(e_rho%bec)
+  !   END IF
+  !   CALL addusdens(e_rho%of_g(:, :))
+  ! END IF
   ! ... symmetrize rho(G)
   CALL sym_rho(nspin_mag, e_rho%of_g)
   ! ... synchronize rho%of_r to the calculated rho%of_g (use psic as work array)
@@ -211,16 +213,18 @@ SUBROUTINE e_update_rho()
   USE e_scf, ONLY: e_rho
   IMPLICIT NONE
   e_rho%of_r = 0.0_DP
-  IF (okvan) THEN
-    CALL allocate_bec_type(nkb, nbnd, becp, intra_bgrp_comm)
-    becsum(:, :, :) = 0.D0
-  END IF
+  ! TODO: not implemented properly
+  ! IF (okvan) THEN
+  !   CALL allocate_bec_type(nkb, nbnd, becp, intra_bgrp_comm)
+  !   becsum(:, :, :) = 0.D0
+  ! END IF
   DO iks = 1, nks
     CALL e_iks_start()
     CALL e_add_rho_r_k(e_evc(:, :, iks))
   END DO
   CALL e_sync_rho()
-  IF (okvan) CALL deallocate_bec_type(becp)
+  ! TODO: not implemented properly
+  ! IF (okvan) CALL deallocate_bec_type(becp)
 END SUBROUTINE e_update_rho
 !================================================== !
 SUBROUTINE e_rho_print_clock()
