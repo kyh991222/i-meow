@@ -1,14 +1,23 @@
-SUBROUTINE e_env(code)
+SUBROUTINE e_env(code, m_ver, i_ver)
   USE mp_global, ONLY: mp_startup
   USE environment, ONLY: environment_start
   USE input_parameters, ONLY: outdir
   USE io_global, ONLY: stdout
   IMPLICIT NONE
   CHARACTER(LEN=*), INTENT(IN) :: code
-  CHARACTER(LEN=*), PARAMETER::VERSION = 'v0.2.14'
+  CHARACTER(LEN=*), INTENT(IN) :: m_ver, i_ver
+  CHARACTER(LEN=*), PARAMETER::VERSION = 'v0.3'
   CALL mp_startup()
   CALL environment_start(code)
-  WRITE (stdout, '(5X,A)') "I-MEOW "//VERSION
+
+  ! Version check
+  WRITE (stdout, '(5X,A)') TRIM(code)//" "//TRIM(i_ver)
+  WRITE (stdout, '(5X,A)') "I-MEOW "//TRIM(VERSION)
+  IF (m_ver /= VERSION) THEN
+    CALL errore('e_env', 'Module version mismatch: '//TRIM(VERSION)// &
+                " (expected: "//TRIM(m_ver)//")", 1)
+  END IF
+
   CALL start_clock('init')
   IF (TRIM(outdir) == ' ') outdir = './'
 END SUBROUTINE e_env
