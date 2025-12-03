@@ -5,7 +5,7 @@ MODULE i_var
   !... small values (epsilons) for various comparisons
   REAL(DP)::eps_wg = 1.0D-6
   !< occupation number smaller than this is considered zero
-  REAL(DP)::eps_et = 1.0D-12
+  REAL(DP)::eps_et = 1.0D-3
   !< consider eigenvalues degenerate if their difference is smaller than this
   REAL(DP)::eps_drho = 1.0D-8
   !< consider charge density converged if drho < eps_drho
