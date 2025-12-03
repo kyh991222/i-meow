@@ -2,10 +2,13 @@ SUBROUTINE e_env(code)
   USE mp_global, ONLY: mp_startup
   USE environment, ONLY: environment_start
   USE input_parameters, ONLY: outdir
+  USE io_global, ONLY: stdout
   IMPLICIT NONE
   CHARACTER(LEN=*), INTENT(IN) :: code
+  CHARACTER(LEN=*), PARAMETER::VERSION = 'v0.2.14'
   CALL mp_startup()
   CALL environment_start(code)
+  WRITE (stdout, '(5X,A)') "I-MEOW "//VERSION
   CALL start_clock('init')
   IF (TRIM(outdir) == ' ') outdir = './'
 END SUBROUTINE e_env
