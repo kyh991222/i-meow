@@ -18,6 +18,7 @@ SUBROUTINE i_write_klist(iounit, fname)
 END SUBROUTINE i_write_klist
 SUBROUTINE i_write_eigen(iounit, fname)
   USE kinds, ONLY: DP
+  USE constants, ONLY: RYtoEV
   USE io_files, ONLY: ionode
   USE wvfct, ONLY: eigen => et, nbnd
   USE klist, ONLY: nkstot, nks
@@ -31,9 +32,9 @@ SUBROUTINE i_write_eigen(iounit, fname)
   OPEN (iounit, file=fname)
   WRITE (iounit, 1998) "iks", "eigenvalues... (eV)"
   DO iks = 1, nkstot
-    WRITE (iounit, 2003) iks, ibnd, eigen(1:nbnd, iks)
+    WRITE (iounit, 2003) iks, eigen(1:nbnd, iks)*RYtoEV
   END DO
   CLOSE (iounit)
 1998 FORMAT("#", 9999(A13, ","))
-2003 FORMAT(1X, 2I13, 9999(1X, F13.8))
+2003 FORMAT(1X, I13, 9999(1X, F13.8))
 END SUBROUTINE i_write_eigen
