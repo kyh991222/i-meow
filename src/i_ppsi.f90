@@ -8,6 +8,8 @@ MODULE i_ppsi
   LOGICAL::lMomentum = .TRUE. !< (k+G) term
   LOGICAL::lNonlocal = .TRUE. !< non-local potential term
   LOGICAL::lUS = .TRUE. !< US-correction if okvan=.TRUE.
+
+  !... becp for non-local terms and US-correction
   TYPE(bec_type)::becp1 !< becp for [V_NL, r]
   TYPE(bec_type)::becp2 !< becp for [V_NL, r]
 CONTAINS
