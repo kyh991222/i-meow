@@ -15,6 +15,7 @@ MODULE i_gauge_vel
   REAL(DP)::E_current(3)  !< electric field current at current time step
   !
   REAL(DP)::vec_pot(3) !< vector potential
+  REAL(DP)::AC_freq = 0.0_DP !< frequency for AC field (eV unit)
   !
 CONTAINS
   SUBROUTINE i_Eext_bcast()
@@ -23,6 +24,7 @@ CONTAINS
     USE io_files, ONLY: ionode_id
     CALL mp_bcast(field_type, ionode_id, intra_image_comm)
     CALL mp_bcast(E_amp, ionode_id, intra_image_comm)
+    CALL mp_bcast(AC_freq, ionode_id, intra_image_comm)
     !
     IF (field_type == 0) RETURN
     IF (field_type < 0) THEN
@@ -37,6 +39,7 @@ CONTAINS
   ! ==================================================
   SUBROUTINE i_Eext_setup()
     USE io_files, ONLY: stdout, ionode
+    USE constants, ONLY: RYTOEV
     USE i_const, ONLY: E_ry2si
     !
     lEext = .TRUE.
@@ -57,10 +60,14 @@ CONTAINS
       WRITE (stdout, "(5X,A)") "- immediate DC field"
     CASE (-1)
       WRITE (stdout, "(5X,A)") "- Test for ERF DC field (i-meow v0.2.11)"
+    CASE (-2)
+      WRITE (stdout, "(5X,A)") "- Test for AC field (i-meow v0.3.1)"
     END SELECT
     !
     ! V/Angstrom to atomic unit
     E_amp = E_amp/E_ry2si
+    ! E = hf = hbar omega -> E = omega in Rydberg unit
+    AC_freq = AC_freq/RYTOEV
     !
   END SUBROUTINE i_Eext_setup
   ! ==================================================
@@ -138,7 +145,7 @@ CONTAINS
     USE constants, ONLY: pi
     USE i_const, ONLY: C_RY, FS_RY
     REAL(DP), INTENT(IN)::t ! time (Ryd. unit)
-    REAL(DP)::tau, a, b
+    REAL(DP)::tau, a, b, t_0
     !
     SELECT CASE (field_type)
     CASE (1)
@@ -163,6 +170,19 @@ CONTAINS
                 *(t &
                   + (t - b/a)*ERF(a*t - b) + b/a*ERF(-b) &
                   + (1/a/SQRT(pi))*(EXP(-(a*t - b)**2) - EXP(-b**2)))
+    CASE (-2)
+      ! E(t) = E_0 cos(omega t)
+      ! A(t) = A_0 sin(omega t)/omega
+      ! turn-on with t
+      t_0 = 30.D0*FS_RY
+      IF (t <= t_0) THEN
+        E_current = E_amp*(t/t_0)*DCOS(AC_freq*t)
+        vec_pot = -(C_RY*E_amp)/(AC_freq*t_0) &
+                  *(t*DSIN(AC_freq*t) + (DCOS(AC_freq*t) - 1)/AC_freq)
+      ELSE
+        E_current = E_amp*DCOS(AC_freq*t)
+        vec_pot = -(C_RY*E_amp)/AC_freq*(DSIN(AC_freq*t) + (DCOS(AC_freq*t_0) - 1)/(AC_freq*t_0))
+      END IF
     END SELECT
   END SUBROUTINE i_Eext_calc
   ! ==================================================

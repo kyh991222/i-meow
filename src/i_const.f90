@@ -32,7 +32,7 @@ MODULE i_const
   ! speed of light
   REAL(DP), PARAMETER::C_RY = C_SI/BOHR_RADIUS_SI*RY_SEC
 
-  ! E-field
+  ! E-field Rydberg to (V/Angstrom)
   REAL(DP)::E_ry2si = RYDBERG_SI & ! energy
              /(ELECTRON_SI/e1) & ! charge
              /BOHR_RADIUS_ANGS ! length
