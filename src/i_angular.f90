@@ -68,7 +68,7 @@ CONTAINS
     COMPLEX(DP), INTENT(OUT)::L_mat(nbnd, nbnd, 3)
     INTEGER::ibnd, jbnd, kbnd
     INTEGER::ipol, jpol, kpol
-    REAL(DP)::factor
+    COMPLEX(DP)::factor
     REAL(DP)::dE_mk, dE_nk, dE_nk_inv, dE_inv_sum
     L_mat = (0.0_DP, 0.0_DP)
     factor = -(zi/2/m_inv)
@@ -97,7 +97,7 @@ CONTAINS
   SUBROUTINE i_L_mod_diag(v_mat1, v_mat2, L_mat)
     USE kinds, ONLY: DP
     USE wvfct, ONLY: et
-    USE i_const, ONLY: zi
+    USE i_const, ONLY: zi, m_inv
     USE i_var, ONLY: eps_et
     USE e_wvfct, ONLY: nbnd, iks
     IMPLICIT NONE
@@ -106,8 +106,11 @@ CONTAINS
     REAL(DP), INTENT(OUT)::L_mat(nbnd, 3)
     INTEGER::ibnd, kbnd
     INTEGER::ipol, jpol, kpol
-    REAL(DP)::dE_nk
+    REAL(DP)::factor, dE_nk
     L_mat = 0.0_DP
+    ! zi -> AIMAG
+    ! (1/dE_nk+1/dE_nk) = 2/dE_nk
+    factor = 1.D0/m_inv
     DO kpol = 1, 3
       ipol = MOD(kpol, 3) + 1
       jpol = MOD(kpol + 1, 3) + 1
@@ -118,7 +121,7 @@ CONTAINS
           L_mat(ibnd, kpol) = L_mat(ibnd, kpol) &
                               + AIMAG((v_mat1(ibnd, kbnd, ipol)*v_mat2(kbnd, ibnd, jpol) &
                                        - v_mat1(ibnd, kbnd, jpol)*v_mat2(kbnd, ibnd, ipol))) &
-                              *2.D0/dE_nk
+                              *factor/dE_nk
         END DO
       END DO
     END DO
