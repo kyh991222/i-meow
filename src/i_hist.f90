@@ -16,8 +16,7 @@ MODULE i_hist
     INTEGER::n_bins = 0
     REAL(DP), ALLOCATABLE::hist_data(:)
   CONTAINS
-    PROCEDURE :: bcast
-    PROCEDURE :: add
+    PROCEDURE :: bcast, val_bin, add
   END TYPE i_hist_type
 
 CONTAINS
@@ -57,6 +56,12 @@ CONTAINS
     this%hist_data = 0.0_DP
   END SUBROUTINE bcast
   !
+  FUNCTION val_bin(this, i_bin)
+    CLASS(i_hist_type), INTENT(IN)::this
+    INTEGER, INTENT(IN) :: i_bin
+    REAL(DP)::val_bin
+    val_bin = this%val_min + this%d_val*REAL(i_bin - 1, DP)
+  END FUNCTION val_bin
   SUBROUTINE add(this, weight, val_cur)
     !< add w*pdf(val_cur) to histogram
     USE i_const, ONLY: sqrt2pi
@@ -64,14 +69,12 @@ CONTAINS
     CLASS(i_hist_type), INTENT(INOUT)::this
     REAL(DP), INTENT(IN)::weight
     REAL(DP), INTENT(IN)::val_cur
-    REAL(DP)::val_bin
     INTEGER::i_bin
     REAL(DP), EXTERNAL::i_pdf
     !
     DO i_bin = 1, this%n_bins
-      val_bin = this%val_min + this%d_val*REAL(i_bin - 1, DP)
       this%hist_data(i_bin) = this%hist_data(i_bin) + weight* &
-                              i_pdf(val_bin - val_cur, this%degauss)
+                              i_pdf(this%val_bin(i_bin) - val_cur, this%degauss)
     END DO
   END SUBROUTINE add
 END MODULE i_hist
