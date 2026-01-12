@@ -21,10 +21,11 @@ MODULE i_hist
   END TYPE i_hist_type
 
 CONTAINS
-  SUBROUTINE bcast(this, comm)
+  SUBROUTINE bcast(this, calling_routine, comm)
     USE mp, ONLY: mp_bcast
     USE io_global, ONLY: ionode_id
     CLASS(i_hist_type), INTENT(INOUT)::this
+    CHARACTER(LEN=*), INTENT(IN)::calling_routine
     INTEGER, INTENT(IN)::comm
     INTEGER::i_bin
     !
@@ -34,11 +35,11 @@ CONTAINS
     CALL mp_bcast(this%degauss, ionode_id, comm)
     !
     IF (this%d_val <= 0) THEN
-      CALL errore('i_hist::init', 'd_val must be greater than 0', 1)
+      CALL errore(calling_routine, 'd_val must be greater than 0', 1)
     END IF
     !
     IF (this%val_max <= this%val_min) THEN
-      CALL errore('i_hist::init', 'val_max must be greater than val_min', 1)
+      CALL errore(calling_routine, 'val_max must be greater than val_min', 1)
     END IF
     this%d_val = this%d_val
     this%val_max = this%val_max
@@ -46,7 +47,7 @@ CONTAINS
     this%n_bins = CEILING((this%val_max - this%val_min)/this%d_val) + 1
     !
     IF (this%degauss < 0.0_DP) THEN
-      CALL errore('i_hist::init', 'degauss must be non-negative', 1)
+      CALL errore(calling_routine, 'degauss must be non-negative', 1)
     ELSE IF (this%degauss == 0.0_DP) THEN
       this%degauss = 1.0D-12 !< small value to avoid zero division
     END IF
