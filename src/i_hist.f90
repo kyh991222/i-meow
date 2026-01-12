@@ -62,7 +62,7 @@ CONTAINS
     USE i_const, ONLY: sqrt2pi
     USE e_wvfct, ONLY: iks
     CLASS(i_hist_type), INTENT(INOUT)::this
-    INTEGER, INTENT(IN)::weight
+    REAL(DP), INTENT(IN)::weight
     REAL(DP), INTENT(IN)::val_cur
     REAL(DP)::val_bin
     INTEGER::i_bin
