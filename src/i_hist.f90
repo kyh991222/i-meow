@@ -14,6 +14,7 @@ MODULE i_hist
 
     !... internal variables
     INTEGER::n_bins = 0
+    REAL(DP)::fac
     REAL(DP), ALLOCATABLE::hist_data(:)
   CONTAINS
     PROCEDURE :: bcast, val_bin, add
@@ -22,6 +23,7 @@ MODULE i_hist
 CONTAINS
   SUBROUTINE bcast(this, calling_routine, comm)
     USE mp, ONLY: mp_bcast
+    USE constants, ONLY: sqrt2
     USE io_global, ONLY: ionode_id
     CLASS(i_hist_type), INTENT(INOUT)::this
     CHARACTER(LEN=*), INTENT(IN)::calling_routine
@@ -50,6 +52,7 @@ CONTAINS
     ELSE IF (this%degauss == 0.0_DP) THEN
       this%degauss = 1.0D-12 !< small value to avoid zero division
     END IF
+    this%fac = 1/(this%degauss*sqrt2)
     !
     IF (.NOT. ALLOCATED(this%hist_data)) &
       ALLOCATE (this%hist_data(this%n_bins))
@@ -70,11 +73,11 @@ CONTAINS
     REAL(DP), INTENT(IN)::weight
     REAL(DP), INTENT(IN)::val_cur
     INTEGER::i_bin
-    REAL(DP), EXTERNAL::i_pdf
+    REAL(DP), EXTERNAL::w0gauss
     !
     DO i_bin = 1, this%n_bins
-      this%hist_data(i_bin) = this%hist_data(i_bin) + weight* &
-                              i_pdf(this%val_bin(i_bin) - val_cur, this%degauss)
+      this%hist_data(i_bin) = this%hist_data(i_bin) + weight*this%fac &
+                              *w0gauss((this%val_bin(i_bin) - val_cur)*this%fac, 0)
     END DO
   END SUBROUTINE add
 END MODULE i_hist
