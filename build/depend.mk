@@ -24,7 +24,6 @@ i_hist.o : e_wvfct.o i_const.o
 i_io.o : 
 i_obs.o : 
 i_para.o : 
-i_pdf.o : i_const.o 
 i_ppsi.o : i_gauge_vel.o i_const.o e_wvfct.o 
 i_prjwfc.o : e_wvfct.o 
 i_utils.o : 
