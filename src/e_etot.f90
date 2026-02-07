@@ -6,7 +6,7 @@ SUBROUTINE e_etot()
   USE control_flags, ONLY: gamma_only
   USE wvfct, ONLY: npw, npwx, nbnd, &
                    iks => current_k, eigen => et, wg
-  USE klist, ONLY: nks, ngk, igk_k, xk
+  USE klist, ONLY: nks, ngk, igk_k, xk, nkstot
   USE gvect, ONLY: g, gg, ngm, gcutm, gstart
   USE fft_base, ONLY: dfftp
   USE cell_base, ONLY: omega, alat, at, bg
@@ -80,6 +80,7 @@ SUBROUTINE e_etot()
       eband = eband + eigen(ibnd, iks)*wg(ibnd, iks)
     END DO
   END DO
+  CALL poolrecover(eigen, nbnd, nkstot, nks)
   CALL mp_sum(eband, inter_pool_comm)
   deband = delta_e()
 

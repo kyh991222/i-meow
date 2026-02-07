@@ -2,6 +2,7 @@
 !> using vector potential A(t)
 MODULE i_gauge_vel
   USE kinds, ONLY: DP
+  USE i_const, ONLY: inf_real
   IMPLICIT NONE
   LOGICAL::use_tot_fint = .FALSE.
   !< use total internal forces
@@ -15,6 +16,9 @@ MODULE i_gauge_vel
   REAL(DP)::E_current(3)  !< electric field current at current time step
   !
   REAL(DP)::vec_pot(3) !< vector potential
+  REAL(DP)::AC_freq = 0.0_DP !< frequency for AC field (eV unit)
+
+  REAL(DP)::t_on = -inf_real !< turn-on time (fs)
   !
 CONTAINS
   SUBROUTINE i_Eext_bcast()
@@ -23,12 +27,21 @@ CONTAINS
     USE io_files, ONLY: ionode_id
     CALL mp_bcast(field_type, ionode_id, intra_image_comm)
     CALL mp_bcast(E_amp, ionode_id, intra_image_comm)
+    CALL mp_bcast(AC_freq, ionode_id, intra_image_comm)
+    CALL mp_bcast(t_on, ionode_id, intra_image_comm)
     !
     IF (field_type == 0) RETURN
     IF (field_type < 0) THEN
       ! nothing
-    ELSE IF (field_type > 2) THEN
-      CALL errore('i_Eext_checkin', 'field_type must be between 0 and 2', 1)
+    ELSE IF (field_type > 5) THEN
+      CALL errore('i_Eext_checkin', 'field_type must be between 0 and 5', 1)
+    ELSE IF (field_type > 3) THEN
+      IF (t_on == -inf_real) THEN
+        CALL errore('i_Eext_checkin', &
+                    't_on must be given for field_type > 3', 1)
+      END IF
+    ELSE IF (field_type == 3) THEN
+      CALL errore('i_Eext_checkin', 'field_type 3 not implemnted yet.', 1)
     END IF
     !
     IF (ALL(E_amp == 0)) &
@@ -37,7 +50,8 @@ CONTAINS
   ! ==================================================
   SUBROUTINE i_Eext_setup()
     USE io_files, ONLY: stdout, ionode
-    USE i_const, ONLY: E_ry2si
+    USE constants, ONLY: RYTOEV
+    USE i_const, ONLY: E_ry2si, FS_RY
     !
     lEext = .TRUE.
     IF (field_type /= 0) THEN
@@ -52,16 +66,28 @@ CONTAINS
       vec_pot = 0.0_DP
       E_current = 0.0_DP
     CASE (1)
-      WRITE (stdout, "(5X,A)") "- Vector Potential Gauge"
+      WRITE (stdout, 5924) "- 1. Vector Potential Gauge"
     CASE (2)
-      WRITE (stdout, "(5X,A)") "- immediate DC field"
-    CASE (-1)
-      WRITE (stdout, "(5X,A)") "- Test for ERF DC field (i-meow v0.2.11)"
+      WRITE (stdout, 5924) "- 2. DC field (constant DC)"
+    CASE (3)
+      WRITE (stdout, 5924) "- 3. AC field (constant AC)"
+    CASE (-1, 4)
+      WRITE (stdout, 5924) "- 3. DC field (turn-on with erf)"
+      WRITE (stdout, 5925) t_on
+    CASE (-2, 5)
+      WRITE (stdout, 5924) "- 4. AC field (turn-on with linear)"
+      WRITE (stdout, 5925) t_on
     END SELECT
     !
-    ! V/Angstrom to atomic unit
+    ! V/Angstrom to Rydberg unit
     E_amp = E_amp/E_ry2si
+    ! E = hf = hbar omega -> E = omega in Rydberg unit
+    AC_freq = AC_freq/RYTOEV
+    ! FS to Rydberg unit
+    t_on = t_on*FS_RY
     !
+5924 FORMAT(5X, A)
+5925 FORMAT(5X, 'Turn-on time (fs): ', F8.3, ' fs')
   END SUBROUTINE i_Eext_setup
   ! ==================================================
   !> Ref) PW/src/g2_kin.f90
@@ -138,7 +164,7 @@ CONTAINS
     USE constants, ONLY: pi
     USE i_const, ONLY: C_RY, FS_RY
     REAL(DP), INTENT(IN)::t ! time (Ryd. unit)
-    REAL(DP)::tau, a, b
+    REAL(DP):: a, b
     !
     SELECT CASE (field_type)
     CASE (1)
@@ -151,18 +177,32 @@ CONTAINS
       ! A(t) = A*t = -c(E_0)*t
       E_current = E_amp
       vec_pot = -C_RY*E_amp*t
-    CASE (-1)
+    CASE (3)
+      CALL errore('i_Eext_calc', 'field_type 3 not implemented yet.', 1)
+    CASE (-1, 4)
       ! E(t) = E_0 [1+erf(at-b)]/2
       ! A(t) = A_0 [t + (t-b/a)*erf(at-b)+b/a*erf(-b) &
       !    + [1/a/sqrt(pi)]{exp[-(at-b)^2]-exp[-b^2]}]/2
-      tau = 10*FS_RY
-      a = 4/tau
+      t_on = 10*FS_RY
+      a = 4/t_on
       b = 2.5
       E_current = E_amp*(1 + ERF(a*t - b))/2
       vec_pot = -C_RY*E_amp/2 &
                 *(t &
                   + (t - b/a)*ERF(a*t - b) + b/a*ERF(-b) &
                   + (1/a/SQRT(pi))*(EXP(-(a*t - b)**2) - EXP(-b**2)))
+    CASE (-2, 5)
+      ! E(t) = E_0 cos(omega t)
+      ! A(t) = A_0 sin(omega t)/omega
+      ! turn-on with t
+      IF (t <= t_on) THEN
+        E_current = E_amp*(t/t_on)*DCOS(AC_freq*t)
+        vec_pot = -(C_RY*E_amp)/(AC_freq*t_on) &
+                  *(t*DSIN(AC_freq*t) + (DCOS(AC_freq*t) - 1)/AC_freq)
+      ELSE
+        E_current = E_amp*DCOS(AC_freq*t)
+        vec_pot = -(C_RY*E_amp)/AC_freq*(DSIN(AC_freq*t) + (DCOS(AC_freq*t_on) - 1)/(AC_freq*t_on))
+      END IF
     END SELECT
   END SUBROUTINE i_Eext_calc
   ! ==================================================
