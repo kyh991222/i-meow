@@ -17,6 +17,7 @@ MODULE i_gauge_vel
   !
   REAL(DP)::vec_pot(3) !< vector potential
   REAL(DP)::AC_freq = 0.0_DP !< frequency for AC field (eV unit)
+  REAL(DP)::AC_phase(3) = 0.0_DP !< phase for AC field (degree)
 
   REAL(DP)::t_on = -inf_real !< turn-on time (fs)
   !
@@ -28,6 +29,7 @@ CONTAINS
     CALL mp_bcast(field_type, ionode_id, intra_image_comm)
     CALL mp_bcast(E_amp, ionode_id, intra_image_comm)
     CALL mp_bcast(AC_freq, ionode_id, intra_image_comm)
+    CALL mp_bcast(AC_phase, ionode_id, intra_image_comm)
     CALL mp_bcast(t_on, ionode_id, intra_image_comm)
     !
     IF (field_type == 0) RETURN
@@ -51,7 +53,7 @@ CONTAINS
   SUBROUTINE i_Eext_setup()
     USE io_files, ONLY: stdout, ionode
     USE constants, ONLY: RYTOEV
-    USE i_const, ONLY: E_ry2si, FS_RY
+    USE i_const, ONLY: E_ry2si, FS_RY, DEG2RAD
     !
     lEext = .TRUE.
     IF (field_type /= 0) THEN
@@ -71,12 +73,14 @@ CONTAINS
       WRITE (stdout, 5924) "- 2. DC field (constant DC)"
     CASE (3)
       WRITE (stdout, 5924) "- 3. AC field (constant AC)"
+      WRITE (stdout, 5926) AC_phase
     CASE (-1, 4)
       WRITE (stdout, 5924) "- 3. DC field (turn-on with erf)"
       WRITE (stdout, 5925) t_on
     CASE (-2, 5)
       WRITE (stdout, 5924) "- 4. AC field (turn-on with linear)"
       WRITE (stdout, 5925) t_on
+      WRITE (stdout, 5926) AC_phase
     END SELECT
     !
     ! V/Angstrom to Rydberg unit
@@ -85,9 +89,13 @@ CONTAINS
     AC_freq = AC_freq/RYTOEV
     ! FS to Rydberg unit
     t_on = t_on*FS_RY
+    ! DEG to RAD
+    AC_phase = AC_phase*DEG2RAD
     !
 5924 FORMAT(5X, A)
-5925 FORMAT(5X, 'Turn-on time (fs): ', F8.3, ' fs')
+5925 FORMAT(5X, '- Turn-on time (fs): ', F8.3, ' fs')
+5926 FORMAT(5X, '- AC phase (degree): ', 3(1X, 1PE12.5))
+    !
   END SUBROUTINE i_Eext_setup
   ! ==================================================
   !> Ref) PW/src/g2_kin.f90
@@ -196,12 +204,15 @@ CONTAINS
       ! A(t) = A_0 sin(omega t)/omega
       ! turn-on with t
       IF (t <= t_on) THEN
-        E_current = E_amp*(t/t_on)*DCOS(AC_freq*t)
+        E_current = E_amp*(t/t_on)*DCOS(AC_freq*t + AC_phase)
         vec_pot = -(C_RY*E_amp)/(AC_freq*t_on) &
-                  *(t*DSIN(AC_freq*t) + (DCOS(AC_freq*t) - 1)/AC_freq)
+                  *(t*DSIN(AC_freq*t + AC_phase) &
+                    + (DCOS(AC_freq*t + AC_phase) - COS(AC_phase))/AC_freq)
       ELSE
-        E_current = E_amp*DCOS(AC_freq*t)
-        vec_pot = -(C_RY*E_amp)/AC_freq*(DSIN(AC_freq*t) + (DCOS(AC_freq*t_on) - 1)/(AC_freq*t_on))
+        E_current = E_amp*DCOS(AC_freq*t + AC_phase)
+        vec_pot = -(C_RY*E_amp)/AC_freq &
+                  *(DSIN(AC_freq*t + AC_phase) &
+                    + (DCOS(AC_freq*t_on + AC_phase) - COS(AC_phase))/(AC_freq*t_on))
       END IF
     END SELECT
   END SUBROUTINE i_Eext_calc
