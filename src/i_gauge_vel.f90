@@ -75,10 +75,10 @@ CONTAINS
       WRITE (stdout, 5924) "- 3. AC field (constant AC)"
       WRITE (stdout, 5926) AC_phase
     CASE (-1, 4)
-      WRITE (stdout, 5924) "- 3. DC field (turn-on with erf)"
+      WRITE (stdout, 5924) "- 4. DC field (turn-on with erf)"
       WRITE (stdout, 5925) t_on
     CASE (-2, 5)
-      WRITE (stdout, 5924) "- 4. AC field (turn-on with linear)"
+      WRITE (stdout, 5924) "- 5. AC field (turn-on with linear)"
       WRITE (stdout, 5925) t_on
       WRITE (stdout, 5926) AC_phase
     END SELECT
