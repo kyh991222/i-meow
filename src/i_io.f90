@@ -17,17 +17,14 @@ SUBROUTINE i_write_klist(iounit, fname)
 1999 FORMAT(1X, I13, 6(1X, F13.8))
 END SUBROUTINE i_write_klist
 SUBROUTINE i_write_eigen(iounit, fname)
-  USE kinds, ONLY: DP
   USE constants, ONLY: RYtoEV
   USE io_files, ONLY: ionode
   USE wvfct, ONLY: eigen => et, nbnd
-  USE klist, ONLY: nkstot, nks
+  USE klist, ONLY: nkstot
   IMPLICIT NONE
   INTEGER, INTENT(IN) :: iounit
   CHARACTER(LEN=*), INTENT(IN) :: fname
   INTEGER::iks, ibnd
-  REAL(DP)::eigen_tot(nbnd, nkstot)
-  CALL poolcollect(nbnd, nks, eigen, nkstot, eigen_tot)
   IF (.NOT. ionode) RETURN
   OPEN (iounit, file=fname)
   WRITE (iounit, 1998) "iks", "eigenvalues... (eV)"
