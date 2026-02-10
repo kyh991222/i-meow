@@ -93,8 +93,8 @@ CONTAINS
     AC_phase = AC_phase*DEG2RAD
     !
 5924 FORMAT(5X, A)
-5925 FORMAT(5X, '- Turn-on time (fs): ', F8.3, ' fs')
-5926 FORMAT(5X, '- AC phase (degree): ', 3(1X, 1PE12.5))
+5925 FORMAT(5X, '- Turn-on time (fs): ', F8.3)
+5926 FORMAT(5X, '- AC phase (degree): ', 3(1X, F8.3))
     !
   END SUBROUTINE i_Eext_setup
   ! ==================================================
