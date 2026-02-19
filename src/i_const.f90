@@ -12,6 +12,7 @@ MODULE i_const
   COMPLEX(DP), PARAMETER::zi = DCMPLX(0.0_DP, 1.0_DP)
   REAL(DP), PARAMETER::inf_real = HUGE(DP)
   REAL(DP), PARAMETER::sqrt2pi = sqrt2*sqrtpi
+  REAL(DP), PARAMETER::DEG2RAD = pi/180.0_DP
 
   !... Rydberg units.
   REAL(DP), PARAMETER::hbar = 1.0_DP

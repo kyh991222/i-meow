@@ -26,6 +26,6 @@ CONTAINS
     WRITE (stdout, 3051) "- eps_et: ", eps_et
     WRITE (stdout, 3051) "- eps_drho: ", eps_drho
     eps_et = eps_et/RYTOEV
-3051 FORMAT(5X, A, 1PE12.5)
+3051 FORMAT(5X, A, ES13.5E3)
   END SUBROUTINE i_var_setup
 END MODULE i_var
