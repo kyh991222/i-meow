@@ -6,7 +6,7 @@ SUBROUTINE e_env(code, m_ver, i_ver)
   IMPLICIT NONE
   CHARACTER(LEN=*), INTENT(IN) :: code
   CHARACTER(LEN=*), INTENT(IN) :: m_ver, i_ver
-  CHARACTER(LEN=*), PARAMETER::VERSION = 'v1.0.2.1'
+  CHARACTER(LEN=*), PARAMETER::VERSION = 'v1.0.2.2'
   CALL mp_startup()
   CALL environment_start(code)
 

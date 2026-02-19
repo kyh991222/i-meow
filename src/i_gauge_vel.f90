@@ -72,6 +72,8 @@ CONTAINS
     CASE (3)
       WRITE (stdout, 5924) "3. AC field (constant AC)"
       WRITE (stdout, 5926) AC_phase
+      WRITE (stdout, 5928) AC_freq
+      CALL i_check_AC_freq()
     CASE (4)
       WRITE (stdout, 5924) "4. DC field (turn-on with erf)"
       WRITE (stdout, 5925) t_on
@@ -79,6 +81,8 @@ CONTAINS
       WRITE (stdout, 5924) "5. AC field (turn-on with linear)"
       WRITE (stdout, 5925) t_on
       WRITE (stdout, 5926) AC_phase
+      WRITE (stdout, 5928) AC_freq
+      CALL i_check_AC_freq()
     END SELECT
     !
     WRITE (stdout, 5927) E_amp
@@ -96,7 +100,14 @@ CONTAINS
 5925 FORMAT(5X, '- Turn-on time (fs): ', F8.3)
 5926 FORMAT(5X, '- AC phase (degree): ', 3(1X, F8.3))
 5927 FORMAT(5X, '- E_amp(V/Angstrom):', 3(1X, ES13.5E3))
+5928 FORMAT(5X, '- AC freq (eV)    :', 1X, F8.3)
     !
+  CONTAINS
+    SUBROUTINE i_check_AC_freq()
+      IF (AC_freq == 0) THEN
+        CALL errore('i_Eext_setup', 'AC_freq must be given for field_type 3', 1)
+      END IF
+    END SUBROUTINE i_check_AC_freq
   END SUBROUTINE i_Eext_setup
   ! ==================================================
   !> Ref) PW/src/g2_kin.f90
