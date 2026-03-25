@@ -17,9 +17,12 @@ MODULE i_gauge_vel
   !
   REAL(DP)::vec_pot(3) !< vector potential
   REAL(DP)::AC_freq = 0.0_DP !< frequency for AC field (eV unit)
-  REAL(DP)::AC_phase(3) = 0.0_DP !< phase for AC field (degree)
+  REAL(DP)::AC_phase(3) = 0.0_DP
+  !< phase for AC field (degree) \
+  !< Center Envelop Phase (CEP)
 
   REAL(DP)::t_on = -inf_real !< turn-on time (fs)
+  REAL(DP)::t_width = -inf_real !< width of pulse (fs)
   !
 CONTAINS
   SUBROUTINE i_Eext_bcast()
@@ -31,19 +34,29 @@ CONTAINS
     CALL mp_bcast(AC_freq, ionode_id, intra_image_comm)
     CALL mp_bcast(AC_phase, ionode_id, intra_image_comm)
     CALL mp_bcast(t_on, ionode_id, intra_image_comm)
+    CALL mp_bcast(t_width, ionode_id, intra_image_comm)
     !
     SELECT CASE (field_type)
     CASE (0)
       RETURN
-    CASE (:-1, 6:)
+    CASE (:-1, 7:)
       CALL errore('i_Eext_checkin', 'field_type must be between 0 and 5', 1)
-    CASE (4:5)
+    CASE (4, 5)
       IF (t_on == -inf_real) THEN
         CALL errore('i_Eext_checkin', &
                     't_on must be given for field_type > 3', 1)
       END IF
     CASE (3)
       CALL errore('i_Eext_checkin', 'field_type not implemented yet.', 1)
+    CASE (6)
+      IF (t_on == -inf_real) THEN
+        CALL errore('i_Eext_checkin', &
+                    't_on must be given for field_type 6', 1)
+      END IF
+      IF (t_width == -inf_real) THEN
+        CALL errore('i_Eext_checkin', &
+                    't_width must be given for field_type 6', 1)
+      END IF
     END SELECT
     !
     IF (ALL(E_amp == 0)) &
@@ -83,6 +96,13 @@ CONTAINS
       WRITE (stdout, 5926) AC_phase
       WRITE (stdout, 5928) AC_freq
       CALL i_check_AC_freq()
+    CASE (6)
+      WRITE (stdout, 5924) "6. Laser pulse (sin^2 envelope)"
+      WRITE (stdout, 5925) t_on
+      WRITE (stdout, 5929) t_width
+      WRITE (stdout, 5926) AC_phase
+      WRITE (stdout, 5928) AC_freq
+      CALL i_check_AC_freq()
     END SELECT
     !
     WRITE (stdout, 5927) E_amp
@@ -93,19 +113,21 @@ CONTAINS
     AC_freq = AC_freq/RYTOEV
     ! FS to Rydberg unit
     t_on = t_on*FS_RY
+    t_width = t_width*FS_RY
     ! DEG to RAD
     AC_phase = AC_phase*DEG2RAD
     !
 5924 FORMAT(5X, '- E-field type     : ', A)
 5925 FORMAT(5X, '- Turn-on time (fs): ', F8.3)
+5929 FORMAT(5X, '- Width (fs)       : ', F8.3)
 5926 FORMAT(5X, '- AC phase (degree): ', 3(1X, F8.3))
-5927 FORMAT(5X, '- E_amp(V/Angstrom):', 3(1X, ES13.5E3))
 5928 FORMAT(5X, '- AC freq (eV)    :', 1X, F8.3)
+5927 FORMAT(5X, '- E_amp(V/Angstrom):', 3(1X, ES13.5E3))
     !
   CONTAINS
     SUBROUTINE i_check_AC_freq()
       IF (AC_freq == 0) THEN
-        CALL errore('i_Eext_setup', 'AC_freq must be given for field_type 3', 1)
+        CALL errore('i_Eext_setup', 'AC_freq must be given for AC field types', 1)
       END IF
     END SUBROUTINE i_check_AC_freq
   END SUBROUTINE i_Eext_setup
@@ -181,10 +203,11 @@ CONTAINS
   END SUBROUTINE i_Eext_gauge
   ! ==================================================
   SUBROUTINE i_Eext_calc(t)
-    USE constants, ONLY: pi
+    USE constants, ONLY: pi, tpi
     USE i_const, ONLY: C_RY, FS_RY
     REAL(DP), INTENT(IN)::t ! time (Ryd. unit)
-    REAL(DP):: a, b
+    REAL(DP):: a, b, N
+    REAL(DP)::rad1(3)
     !
     SELECT CASE (field_type)
     CASE (1)
@@ -212,8 +235,8 @@ CONTAINS
                   + (t - b/a)*ERF(a*t - b) + b/a*ERF(-b) &
                   + (1/a/SQRT(pi))*(EXP(-(a*t - b)**2) - EXP(-b**2)))
     CASE (5)
-      ! E(t) = E_0 cos(omega t)
-      ! A(t) = A_0 sin(omega t)/omega
+      ! E(t) = E_0 cos(wt)
+      ! A(t) = A_0 sin(wt)/w
       ! turn-on with t
       IF (t <= t_on) THEN
         E_current = E_amp*(t/t_on)*DCOS(AC_freq*t + AC_phase)
@@ -225,6 +248,30 @@ CONTAINS
         vec_pot = -(C_RY*E_amp)/AC_freq &
                   *(DSIN(AC_freq*t + AC_phase) &
                     + (DCOS(AC_freq*t_on + AC_phase) - COS(AC_phase))/(AC_freq*t_on))
+      END IF
+    CASE (6)
+      ! E(t) = E_0 cos(wt) sin^2(pi t/t_width)
+      ! N = wt_width/2pi
+      ! A(t) = A_0 [sin(wt+phi) (2*N^2 sin^2(wt/N) - 1) + Ncos(wt+phi)sin(2wt/N) + sin(phi)]/[2w(N^2-1)]
+      IF (t <= t_on) THEN
+        E_current = 0
+        vec_pot = 0
+      ELSE IF (t <= t_on + t_width) THEN
+        rad1 = AC_freq*(t - t_on) + AC_phase
+        a = (t - t_on)/t_width*pi
+        N = (AC_freq*t_width)/tpi
+        E_current = E_amp*DCOS(rad1)*DSIN(a)**2
+        vec_pot = -(C_RY*E_amp) &
+                  *( &
+                  DSIN(rad1)*(2*(N**2)*(DSIN(a)**2) - 1) &
+                  + N*DCOS(rad1)*DSIN(2*a) &
+                  + DSIN(AC_phase) &
+                  )/(2*AC_freq*(N**2 - 1))
+      ELSE
+        rad1 = AC_freq*t_width + AC_phase
+        N = (AC_freq*t_width)/tpi
+        E_current = 0
+        vec_pot = -(C_RY*E_amp)*(-DSIN(rad1) + DSIN(AC_phase))/(2*AC_freq*(N**2 - 1))
       END IF
     END SELECT
   END SUBROUTINE i_Eext_calc
