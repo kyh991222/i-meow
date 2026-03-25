@@ -39,8 +39,8 @@ CONTAINS
     SELECT CASE (field_type)
     CASE (0)
       RETURN
-    CASE (:-1, 7:)
-      CALL errore('i_Eext_checkin', 'field_type must be between 0 and 5', 1)
+    CASE (:-1, 8:)
+      CALL errore('i_Eext_checkin', 'field_type must be between 0 and 7', 1)
     CASE (4, 5)
       IF (t_on == -inf_real) THEN
         CALL errore('i_Eext_checkin', &
@@ -48,7 +48,7 @@ CONTAINS
       END IF
     CASE (3)
       CALL errore('i_Eext_checkin', 'field_type not implemented yet.', 1)
-    CASE (6)
+    CASE (6, 7)
       IF (t_on == -inf_real) THEN
         CALL errore('i_Eext_checkin', &
                     't_on must be given for field_type 6', 1)
@@ -97,12 +97,16 @@ CONTAINS
       WRITE (stdout, 5928) AC_freq
       CALL i_check_AC_freq()
     CASE (6)
-      WRITE (stdout, 5924) "6. Laser pulse (sin^2 envelope)"
+      WRITE (stdout, 5924) "6. AC pulse (sin^2 envelope)"
       WRITE (stdout, 5925) t_on
       WRITE (stdout, 5929) t_width
       WRITE (stdout, 5926) AC_phase
       WRITE (stdout, 5928) AC_freq
       CALL i_check_AC_freq()
+    CASE (7)
+      WRITE (stdout, 5924) "7. DC pulse (Gaussian envelope)"
+      WRITE (stdout, 5925) t_on
+      WRITE (stdout, 5929) t_width
     END SELECT
     !
     WRITE (stdout, 5927) E_amp
@@ -251,6 +255,7 @@ CONTAINS
       END IF
     CASE (6)
       ! E(t) = E_0 cos(wt) sin^2(pi t/t_width)
+      ! t_width as Full Width of the pulse
       ! N = wt_width/2pi
       ! A(t) = A_0 [sin(wt+phi) (2*N^2 sin^2(wt/N) - 1) + Ncos(wt+phi)sin(2wt/N) + sin(phi)]/[2w(N^2-1)]
       IF (t <= t_on) THEN
@@ -273,6 +278,15 @@ CONTAINS
         E_current = 0
         vec_pot = -(C_RY*E_amp)*(-DSIN(rad1) + DSIN(AC_phase))/(2*AC_freq*(N**2 - 1))
       END IF
+    CASE (7)
+      ! E(t) = E_0 exp[-(t-t_on)^2/(2*sigma^2)]
+      ! t_on as center of the pulse
+      ! t_width as sigma of the pulse
+      ! A(t) = A_0 sigma sqrt(pi/2) [erf((t-t_on)/sqrt(2)/sigma) - erf(-t_on/sqrt(2)/sigma)]
+      a = t_width/SQRT(8*LOG(2.0_DP)) ! sigma
+      E_current = E_amp*EXP(-(((t - t_on)/a)**2)/2)
+      vec_pot = -(C_RY*E_amp)*a*SQRT(pi/2) &
+                *(ERF((t - t_on)/SQRT(2.0_DP)/a) - ERF(-t_on/SQRT(2.0_DP)/a))
     END SELECT
   END SUBROUTINE i_Eext_calc
   ! ==================================================
