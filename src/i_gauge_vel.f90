@@ -22,7 +22,7 @@ MODULE i_gauge_vel
   !< Center Envelop Phase (CEP)
 
   REAL(DP)::t_on = -inf_real !< turn-on time (fs)
-  REAL(DP)::t_width = -inf_real !< width of pulse (fs)
+  REAL(DP)::t_fwhm = -inf_real !< width of pulse (fs)
   !
 CONTAINS
   SUBROUTINE i_Eext_bcast()
@@ -34,7 +34,7 @@ CONTAINS
     CALL mp_bcast(AC_freq, ionode_id, intra_image_comm)
     CALL mp_bcast(AC_phase, ionode_id, intra_image_comm)
     CALL mp_bcast(t_on, ionode_id, intra_image_comm)
-    CALL mp_bcast(t_width, ionode_id, intra_image_comm)
+    CALL mp_bcast(t_fwhm, ionode_id, intra_image_comm)
     !
     SELECT CASE (field_type)
     CASE (0)
@@ -53,9 +53,9 @@ CONTAINS
         CALL errore('i_Eext_checkin', &
                     't_on must be given for field_type 6', 1)
       END IF
-      IF (t_width == -inf_real) THEN
+      IF (t_fwhm == -inf_real) THEN
         CALL errore('i_Eext_checkin', &
-                    't_width must be given for field_type 6', 1)
+                    't_fwhm must be given for field_type 6', 1)
       END IF
     END SELECT
     !
@@ -99,14 +99,14 @@ CONTAINS
     CASE (6)
       WRITE (stdout, 5924) "6. AC pulse (sin^2 envelope)"
       WRITE (stdout, 5925) t_on
-      WRITE (stdout, 5929) t_width
+      WRITE (stdout, 5929) t_fwhm
       WRITE (stdout, 5926) AC_phase
       WRITE (stdout, 5928) AC_freq
       CALL i_check_AC_freq()
     CASE (7)
       WRITE (stdout, 5924) "7. DC pulse (Gaussian envelope)"
       WRITE (stdout, 5925) t_on
-      WRITE (stdout, 5929) t_width
+      WRITE (stdout, 5929) t_fwhm
     END SELECT
     !
     WRITE (stdout, 5927) E_amp
@@ -117,15 +117,15 @@ CONTAINS
     AC_freq = AC_freq/RYTOEV
     ! FS to Rydberg unit
     t_on = t_on*FS_RY
-    t_width = t_width*FS_RY
+    t_fwhm = t_fwhm*FS_RY
     ! DEG to RAD
     AC_phase = AC_phase*DEG2RAD
     !
 5924 FORMAT(5X, '- E-field type     : ', A)
 5925 FORMAT(5X, '- Turn-on time (fs): ', F8.3)
-5929 FORMAT(5X, '- Width (fs)       : ', F8.3)
+5929 FORMAT(5X, '- FWHM         (fs): ', F8.3)
 5926 FORMAT(5X, '- AC phase (degree): ', 3(1X, F8.3))
-5928 FORMAT(5X, '- AC freq (eV)    :', 1X, F8.3)
+5928 FORMAT(5X, '- AC freq      (eV):', 1X, F8.3)
 5927 FORMAT(5X, '- E_amp(V/Angstrom):', 3(1X, ES13.5E3))
     !
   CONTAINS
@@ -210,8 +210,8 @@ CONTAINS
     USE constants, ONLY: pi, tpi
     USE i_const, ONLY: C_RY, FS_RY
     REAL(DP), INTENT(IN)::t ! time (Ryd. unit)
-    REAL(DP):: a, b, N
-    REAL(DP)::rad1(3)
+    REAL(DP):: a, b, t_w, t_c, N
+    REAL(DP)::rad1(3), rad2(3)
     !
     SELECT CASE (field_type)
     CASE (1)
@@ -254,36 +254,42 @@ CONTAINS
                     + (DCOS(AC_freq*t_on + AC_phase) - COS(AC_phase))/(AC_freq*t_on))
       END IF
     CASE (6)
-      ! E(t) = E_0 cos(wt) sin^2(pi t/t_width)
-      ! t_width as Full Width of the pulse
-      ! N = wt_width/2pi
+      ! E(t) = E_0 cos(wt) sin^2(pi t/t_w)
+      ! t_w = 2*t_fwhm
+      ! N = w*t_w/2pi
       ! A(t) = A_0 [sin(wt+phi) (2*N^2 sin^2(wt/N) - 1) + Ncos(wt+phi)sin(2wt/N) + sin(phi)]/[2w(N^2-1)]
-      IF (t <= t_on) THEN
+      IF (t <= t_on - t_fwhm) THEN
         E_current = 0
         vec_pot = 0
-      ELSE IF (t <= t_on + t_width) THEN
-        rad1 = AC_freq*(t - t_on) + AC_phase
-        a = (t - t_on)/t_width*pi
-        N = (AC_freq*t_width)/tpi
+      ELSE IF (t <= t_on + t_fwhm) THEN
+        t_w = 2*t_fwhm
+        t_c = t - t_on + t_fwhm
+        N = (AC_freq*t_w)/tpi
+        a = t_c/t_w*pi
+        b = -pi*N ! center reference phase instead of t_on reference phase
+        rad2 = AC_phase + b
+        rad1 = AC_freq*t_c + rad2
         E_current = E_amp*DCOS(rad1)*DSIN(a)**2
         vec_pot = -(C_RY*E_amp) &
                   *( &
                   DSIN(rad1)*(2*(N**2)*(DSIN(a)**2) - 1) &
                   + N*DCOS(rad1)*DSIN(2*a) &
-                  + DSIN(AC_phase) &
+                  + DSIN(rad2) &
                   )/(2*AC_freq*(N**2 - 1))
       ELSE
-        rad1 = AC_freq*t_width + AC_phase
-        N = (AC_freq*t_width)/tpi
+        t_w = 2*t_fwhm
+        N = (AC_freq*t_w)/tpi
+        b = -pi*N ! center reference phase instead of t_on reference phase
+        rad2 = AC_phase + b
+        rad1 = AC_freq*t_w + rad2
         E_current = 0
-        vec_pot = -(C_RY*E_amp)*(-DSIN(rad1) + DSIN(AC_phase))/(2*AC_freq*(N**2 - 1))
+        vec_pot = -(C_RY*E_amp)*(-DSIN(rad1) + DSIN(rad2))/(2*AC_freq*(N**2 - 1))
       END IF
     CASE (7)
       ! E(t) = E_0 exp[-(t-t_on)^2/(2*sigma^2)]
       ! t_on as center of the pulse
-      ! t_width as sigma of the pulse
       ! A(t) = A_0 sigma sqrt(pi/2) [erf((t-t_on)/sqrt(2)/sigma) - erf(-t_on/sqrt(2)/sigma)]
-      a = t_width/SQRT(8*LOG(2.0_DP)) ! sigma
+      a = t_fwhm/SQRT(8*LOG(2.0_DP)) ! sigma
       E_current = E_amp*EXP(-(((t - t_on)/a)**2)/2)
       vec_pot = -(C_RY*E_amp)*a*SQRT(pi/2) &
                 *(ERF((t - t_on)/SQRT(2.0_DP)/a) - ERF(-t_on/SQRT(2.0_DP)/a))
