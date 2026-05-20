@@ -230,7 +230,6 @@ CONTAINS
       ! E(t) = E_0 [1+erf(at-b)]/2
       ! A(t) = A_0 [t + (t-b/a)*erf(at-b)+b/a*erf(-b) &
       !    + [1/a/sqrt(pi)]{exp[-(at-b)^2]-exp[-b^2]}]/2
-      t_on = 10*FS_RY
       a = 4/t_on
       b = 2.5
       E_current = E_amp*(1 + ERF(a*t - b))/2

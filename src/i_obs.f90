@@ -1,17 +1,23 @@
 !> observ_mn += \sum_G <apsi_mG | bpsi_nG>
 SUBROUTINE i_observ_G(apsi, bpsi, observ)
   USE kinds, ONLY: DP
-  USE wvfct, ONLY: npwx, nbnd
-  USE noncollin_module, ONLY: npol
+  USE wvfct, ONLY: npwx, nbnd, npw
+  USE noncollin_module, ONLY: noncolin, npol
   IMPLICIT NONE
   COMPLEX(DP), INTENT(IN)  :: apsi(npwx*npol, nbnd)
   COMPLEX(DP), INTENT(IN)  :: bpsi(npwx*npol, nbnd)
   COMPLEX(DP), INTENT(OUT) :: observ(nbnd, nbnd)
   !
-  CALL zgemm('C', 'N', nbnd, nbnd, npwx*npol, (1.D0, 0.D0), &
+  CALL zgemm('C', 'N', nbnd, nbnd, npw, (1.D0, 0.D0), &
              apsi(1, 1), SIZE(apsi, 1), &
              bpsi(1, 1), SIZE(bpsi, 1), (1.D0, 0.D0), &
              observ(1, 1), nbnd)
+  IF (noncolin) THEN
+    CALL zgemm('C', 'N', nbnd, nbnd, npw, (1.D0, 0.D0), &
+               apsi(npwx + 1, 1), SIZE(apsi, 1), &
+               bpsi(npwx + 1, 1), SIZE(bpsi, 1), (1.D0, 0.D0), &
+               observ(1, 1), nbnd)
+  END IF
 END SUBROUTINE i_observ_G
 ! ================================================== !
 !> O_mat += < evc | bpsi > \
