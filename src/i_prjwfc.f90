@@ -4,7 +4,6 @@ SUBROUTINE i_prjwfc(wfc1, wfc2, Wmk, nbnd2, k_shift)
   USE mp, ONLY: mp_sum
   USE mp_bands, ONLY: intra_bgrp_comm
   !
-  ! Assume wg1 equals to wg2
   USE wvfct, ONLY: wg1 => wg
   USE e_wvfct, ONLY: npw1 => npw, nbnd1 => nbnd, iks1 => iks, &
                      npwx, npol, noncolin

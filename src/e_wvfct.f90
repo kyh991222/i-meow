@@ -52,12 +52,14 @@ CONTAINS
     INTEGER, INTENT(IN)::idx_time
     CHARACTER(LEN=256)::dirname
     !
+    CALL start_clock('e_read_wfcs')
     CALL e_set_prefix(idx_time)
     !
     dirname = restart_dir()
     DO iks = 1, nks
       CALL read_collected_wfc(dirname, iks, e_evc(:, :, iks))
     END DO
+    CALL stop_clock('e_read_wfcs')
   END SUBROUTINE e_read_wfcs
 END MODULE e_wvfct
 
