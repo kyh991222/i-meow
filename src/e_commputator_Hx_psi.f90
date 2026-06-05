@@ -65,7 +65,6 @@ SUBROUTINE e_commutator_Hx_psi(ik, nbnd_calc, vpol, becp1, becp2, dpsi, evc)
   REAL(DP), ALLOCATABLE :: deff(:, :, :)
 
   CALL start_clock('e_Hx_psi')
-  !... I-MEOW CHANGED
   dpsi = (0.D0, 0.D0)
   IF (nkb == 0) go to 111
   !

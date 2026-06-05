@@ -1,0 +1,52 @@
+#!/usr/bin/env bash
+# Usage:
+#   git config core.hooksPath .githooks
+
+f_env="e_env.f90"
+COMMIT_MSG_FILE="$1"
+VERSION_PATTERN='v[0-9]+(\.[0-9]+)*'
+
+if [ -z "$COMMIT_MSG_FILE" ] || [ ! -f "$COMMIT_MSG_FILE" ]; then
+  echo "Error: commit message file not found."
+  exit 1
+fi
+
+repo_root=$(git rev-parse --show-toplevel) || exit 1
+env_file="$repo_root/src/${f_env}"
+
+# Skip when there are no staged changes under src/.
+if git diff --cached --quiet -- src/; then
+  exit 0
+fi
+
+# Extract the first version string from the commit message, excluding comment lines.
+VERSION=$(grep -v '^[[:space:]]*#' "$COMMIT_MSG_FILE" | grep -oE "$VERSION_PATTERN" | head -n 1)
+if [ -z "$VERSION" ]; then
+  echo "Error: No version number found in the commit message (e.g., v1.0.0)."
+  exit 1
+fi
+
+if [ ! -f "$env_file" ]; then
+  echo "Error: ${f_env} file not found at $env_file"
+  exit 1
+fi
+
+WORKTREE_VERSION=$(grep -m 1 -oE "VERSION[[:space:]]*=[[:space:]]*'$VERSION_PATTERN'" "$env_file" | grep -oE "$VERSION_PATTERN" | head -n 1)
+# Read VERSION from the staged copy of src/${f_env}.
+STAGED_VERSION=$(git show :src/${f_env} 2>/dev/null | grep -m 1 -oE "VERSION[[:space:]]*=[[:space:]]*'$VERSION_PATTERN'" | grep -oE "$VERSION_PATTERN" | head -n 1)
+
+if [ -z "$WORKTREE_VERSION" ]; then
+  echo "Error: No VERSION value found in $env_file"
+  exit 1
+fi
+
+# If the staged VERSION does not match the commit message, update and restage it.
+if [ "$STAGED_VERSION" != "$VERSION" ]; then
+  if [ "$WORKTREE_VERSION" != "$VERSION" ]; then
+    sed -i -E "s/(VERSION[[:space:]]*=[[:space:]]*')$VERSION_PATTERN('.*)/\1$VERSION\3/" "$env_file"
+  fi
+  git add "$env_file"
+  echo "Info: staged VERSION $VERSION in $env_file."
+  echo "Info: commit dropped by git hook. Please commit again."
+  exit 1
+fi

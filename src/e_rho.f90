@@ -113,12 +113,11 @@ CONTAINS
   !... I-MEOW not changed. just to call private subroutine.
   !
   SUBROUTINE get_rho(rho_loc, nrxxs_loc, w1_loc, psic_loc)
-    USE kinds, ONLY: DP
-    USE fft_base, ONLY: dfftp
+    IMPLICIT NONE
     INTEGER :: nrxxs_loc
-    REAL(DP) :: rho_loc(dfftp%nnr)
+    REAL(DP) :: rho_loc(nrxxs_loc)
     REAL(DP) :: w1_loc
-    COMPLEX(DP) :: psic_loc(dfftp%nnr)
+    COMPLEX(DP) :: psic_loc(nrxxs_loc)
     INTEGER :: ir
     !$omp parallel do
     DO ir = 1, nrxxs_loc
@@ -132,12 +131,11 @@ CONTAINS
   END SUBROUTINE get_rho
   ! ================================================== !
   SUBROUTINE get_rho_domag(rho_loc, nrxxs_loc, w1_loc, psic_loc)
-    USE kinds, ONLY: DP
-    USE fft_base, ONLY: dfftp
+    IMPLICIT NONE
     INTEGER :: nrxxs_loc
-    REAL(DP) :: rho_loc(dfftp%nnr, 4)
+    REAL(DP) :: rho_loc(:, :)
     REAL(DP) :: w1_loc
-    COMPLEX(DP) :: psic_loc(dfftp%nnr, 2)
+    COMPLEX(DP) :: psic_loc(:, :)
     INTEGER :: ir
     !$omp parallel do
     DO ir = 1, nrxxs_loc
@@ -191,8 +189,8 @@ SUBROUTINE e_sync_rho()
   !   END IF
   !   CALL addusdens(e_rho%of_g(:, :))
   ! END IF
-  ! ... symmetrize rho(G)
-  CALL sym_rho(nspin_mag, e_rho%of_g)
+  ! ... symmetrize rho(G). TDDFT has no symmetry.
+  ! CALL sym_rho(nspin_mag, e_rho%of_g)
   ! ... synchronize rho%of_r to the calculated rho%of_g (use psic as work array)
   CALL rho_g2r(dfftp, e_rho%of_g, e_rho%of_r)
   ! ... if LSDA rho%of_r and rho%of_g are converted from (up,dw) to

@@ -6,7 +6,7 @@ SUBROUTINE e_env(code, m_ver, i_ver)
   IMPLICIT NONE
   CHARACTER(LEN=*), INTENT(IN) :: code
   CHARACTER(LEN=*), INTENT(IN) :: m_ver, i_ver
-  CHARACTER(LEN=*), PARAMETER::VERSION = 'v1.0.2.1'
+  CHARACTER(LEN=*), PARAMETER::VERSION = 'v1.0.5.1'
   CALL mp_startup()
   CALL environment_start(code)
 
@@ -29,7 +29,8 @@ SUBROUTINE e_init(code)
   CHARACTER(LEN=*), INTENT(IN) :: code
   CALL check_stop_init()
   CALL e_setup_pw()
-  CALL setup()
+  ! FIXME: no reason to call setup.
+  ! CALL setup()
   ! print QE & PW informations
   CALL e_summary()
   CALL memory_report()
