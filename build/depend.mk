@@ -8,6 +8,7 @@ e_forces.o : i_gauge_vel.o
 e_force_us.o : e_wvfct.o 
 e_hs_1psi.o : 
 e_io_input.o : 
+e_mag.o : 
 e_motion.o : 
 e_posi.o : 
 e_punch.o : 
