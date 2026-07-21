@@ -13,6 +13,7 @@ QE_DEPS= pwlibs
 MODFLAGS= \
 	$(BASEMOD_FLAGS) \
 	$(MOD_FLAG)$(TOPDIR)/PW/src \
+	$(MOD_FLAG)$(TOPDIR)/PP/src \
 	$(MOD_FLAG)$(TOPDIR)/dft-d3
 QE_MODS=\
 	$(TOPDIR)/PP/src/libpp.a \

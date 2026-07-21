@@ -1,3 +1,4 @@
+e_atomic.o : 
 e_commputator_Hx_psi.o : i_gauge_vel.o 
 e_compute_ppsi_NL.o : e_wvfct.o 
 e_compute_ppsi_US.o : 
@@ -18,6 +19,10 @@ e_v_of_rho.o :
 e_write_collected_wfc.o : e_wvfct.o 
 e_wvfct.o : e_io_input.o 
 i_angular.o : i_ppsi.o i_var.o e_wvfct.o i_const.o 
+i_atomic_angular.o : i_const.o 
+i_atomic_basis_convert.o : i_const.o 
+i_atomic_main.o : e_atomic.o 
+i_atomic_nlmchi.o : e_atomic.o 
 i_const.o : 
 i_g2kin.o : i_gauge_vel.o 
 i_gauge_vel.o : e_posi.o i_const.o 

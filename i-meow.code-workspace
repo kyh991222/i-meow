@@ -18,6 +18,7 @@
       "../../qe-debug/KS_Solvers",
       "../../qe-debug/PW/src/",
       "../../qe-debug/dft-d3/",
+      "../../qe-debug/PP/src/",
       "./src/**",
     ],
     "fortran.linter.extraArgs": [
@@ -49,6 +50,7 @@
       "${workspaceFolder}/../KS_Solvers",
       "${workspaceFolder}/../PW/src/",
       "${workspaceFolder}/../dft-d3/",
+      "${workspaceFolder}/../PP/src/",
       "${workspaceFolder}/build",
     ],
   }
