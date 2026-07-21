@@ -10,16 +10,19 @@ MODULE i_atomic
   !< requires atomic orbital calculation
   LOGICAL::lwrite_atomic = .FALSE.
   !< write atomic orbital coefficients
-  LOGICAL::latomic_oam = .FALSE.
-  !< write atomic orbital angular momentum and spin angular momentum
+  LOGICAL::latomic_oam_nk = .FALSE.
+  !< write atomic orbital angular momentum and spin angular momentum for each k-point
+  LOGICAL::latomic_oam_tot = .FALSE.
+  !< write total sum of atomic orbital angular momentum and spin angular momentum
   CHARACTER(len=4)::atomic_oam_basis = 'cart'
   !< 'cart' or 'mlms'
 
   COMPLEX(DP), ALLOCATABLE :: wfcatom(:, :, :)
   COMPLEX(DP), ALLOCATABLE::proj0(:, :)
   INTEGER, ALLOCATABLE::unit(:)
-  INTEGER::am_unit(3)
-  REAL(DP), ALLOCATABLE::OAM(:, :, :), SAM(:, :, :), JAM(:, :, :)
+  INTEGER::am_unit(4)
+  REAL(DP), ALLOCATABLE::OAM_nk(:, :, :), SAM_nk(:, :, :), JAM_nk(:, :, :)
+  REAL(DP)::OAM_tot(3), SAM_tot(3), JAM_tot(3)
   ! TYPE(wfc_label), ALLOCATABLE::nlmchi_mlms(:)
 CONTAINS
   SUBROUTINE i_atomic_print_clock()
@@ -45,10 +48,12 @@ CONTAINS
     CHARACTER(len=2)::els
     INTEGER, EXTERNAL::find_free_unit
     CALL mp_bcast(lwrite_atomic, ionode_id, intra_image_comm)
-    CALL mp_bcast(latomic_oam, ionode_id, intra_image_comm)
+    CALL mp_bcast(latomic_oam_nk, ionode_id, intra_image_comm)
+    CALL mp_bcast(latomic_oam_tot, ionode_id, intra_image_comm)
     CALL mp_bcast(atomic_oam_basis, ionode_id, intra_image_comm)
 
-    latom_orbital = lwrite_atomic .OR. latomic_oam
+    IF (latomic_oam_nk) latomic_oam_tot = .TRUE.
+    latom_orbital = lwrite_atomic .OR. latomic_oam_tot
     IF (.NOT. latom_orbital) RETURN
 
     CALL start_clock('i_atomic_init')
@@ -94,25 +99,35 @@ CONTAINS
     ALLOCATE (proj0(natomwfc, nbnd))
 
     IF (lwrite_atomic) CALL i_write_atomic_init()
-    IF (latomic_oam) THEN
-      am_unit(1) = find_free_unit()
-      OPEN (am_unit(1), file='atomic_oam.dat')
-      WRITE (am_unit(1), 1526)
-      ALLOCATE (OAM(3, nbnd, nkstot))
-      OAM = 0.0_DP
+    IF (latomic_oam_tot) THEN
+      am_unit(4) = find_free_unit()
+      OPEN (am_unit(4), file='atomic_am_tot.dat')
+      WRITE (am_unit(4), '("# (idx,) OAM_xyz, SAM_xyz (, JAM_xyz) [hbar]")')
+      OAM_tot = 0.0_DP
+      SAM_tot = 0.0_DP
+      IF (lspinorb) JAM_tot = 0.0_DP
 
-      am_unit(2) = find_free_unit()
-      OPEN (am_unit(2), file='atomic_sam.dat')
-      WRITE (am_unit(2), 1526)
-      ALLOCATE (SAM(3, nbnd, nkstot))
-      SAM = 0.0_DP
+      IF (latomic_oam_nk) THEN
+        am_unit(1) = find_free_unit()
+        OPEN (am_unit(1), file='atomic_oam.dat')
+        WRITE (am_unit(1), 1526)
+        ALLOCATE (OAM_nk(3, nbnd, nkstot))
+        OAM_nk = 0.0_DP
 
-      ! IMPORTANT: lspinorb is assigned after read_xml
-      IF (lspinorb) THEN
-        am_unit(3) = find_free_unit()
-        OPEN (am_unit(3), file='atomic_jam.dat')
-        WRITE (am_unit(3), 1526)
-        ALLOCATE (JAM(3, nbnd, nkstot))
+        am_unit(2) = find_free_unit()
+        OPEN (am_unit(2), file='atomic_sam.dat')
+        WRITE (am_unit(2), 1526)
+        ALLOCATE (SAM_nk(3, nbnd, nkstot))
+        SAM_nk = 0.0_DP
+
+        ! IMPORTANT: lspinorb is assigned after read_xml
+        IF (lspinorb) THEN
+          am_unit(3) = find_free_unit()
+          OPEN (am_unit(3), file='atomic_jam.dat')
+          WRITE (am_unit(3), 1526)
+          ALLOCATE (JAM_nk(3, nbnd, nkstot))
+          JAM_nk = 0.0_DP
+        END IF
       END IF
     END IF
     CALL stop_clock('i_atomic_init')
@@ -125,15 +140,16 @@ CONTAINS
     USE lsda_mod, ONLY: nspin
     USE projections, ONLY: nlmchi, proj
     USE becmod, ONLY: calbec
-    USE wvfct, ONLY: npwx
+    USE wvfct, ONLY: nbnd, npwx, wg
     USE noncollin_module, ONLY: noncolin, npol
     USE io_files, ONLY: ionode
     INTEGER, INTENT(in)::ik
     COMPLEX(DP), INTENT(IN)::evc(:, :)
-    INTEGER::npw_, ikstot, istart, iend, l
+    INTEGER::npw_, ikstot, ibnd, istart, iend, l
     INTEGER, EXTERNAL::global_kpoint_index
     COMPLEX(DP)::proj0_tmp(natomwfc, nbnd)
     INTEGER, PARAMETER::num_spin = 2
+    REAL(DP)::OAM_bnd(3), SAM_bnd(3), JAM_bnd(3)
     IF (.NOT. latom_orbital) RETURN
     CALL start_clock('i_atomic_calc')
 
@@ -156,7 +172,7 @@ CONTAINS
       proj(:, :, ik) = ABS(proj0(:, :))**2
     END IF
 
-    IF (.NOT. latomic_oam) GOTO 5125
+    IF (.NOT. latomic_oam_tot) GOTO 5125
 
     IF (nspin /= 4) THEN
       CALL errore('i_atomic_calc', 'Not implemented for nspin /= 4', nspin)
@@ -166,24 +182,53 @@ CONTAINS
     istart = 1
     DO WHILE (istart <= natomwfc)
       l = nlmchi(istart)%l
-      iend = istart + num_spin*(2*nlmchi(istart)%l + 1) - 1
+      iend = istart + num_spin*(2*l + 1) - 1
 
       ! Get OAM and SAM
       SELECT CASE (atomic_oam_basis)
       CASE ('cart')
         IF (lspinorb) THEN
           CALL i_atomic_jmj_to_cart(l, nbnd, proj0(istart:iend, :), proj0_tmp(istart:iend, :))
-          CALL i_atomic_angular_cart(l, nbnd, num_spin, proj0_tmp(istart:iend, :), OAM(:, :, ikstot), SAM(:, :, ikstot))
         ELSE
-          CALL i_atomic_angular_cart(l, nbnd, num_spin, proj0(istart:iend, :), OAM(:, :, ikstot), SAM(:, :, ikstot))
+          proj0_tmp(istart:iend, :) = proj0(istart:iend, :)
         END IF
+        !
+        DO ibnd = 1, nbnd
+          CALL i_atomic_angular_cart(l, num_spin, proj0_tmp(istart:iend, ibnd), OAM_bnd, SAM_bnd)
+          IF (latomic_oam_nk) THEN
+            OAM_nk(:, ibnd, ikstot) = OAM_nk(:, ibnd, ikstot) + OAM_bnd
+            SAM_nk(:, ibnd, ikstot) = SAM_nk(:, ibnd, ikstot) + SAM_bnd
+          END IF
+          IF (lspinorb) THEN
+            CALL compute_JAM_bnd(proj0(istart:iend, ibnd), JAM_bnd)
+            IF (latomic_oam_nk) JAM_nk(:, ibnd, ikstot) = JAM_nk(:, ibnd, ikstot) + JAM_bnd
+          END IF
+          OAM_tot = OAM_tot + wg(ibnd, ik)*OAM_bnd
+          SAM_tot = SAM_tot + wg(ibnd, ik)*SAM_bnd
+          IF (lspinorb) JAM_tot = JAM_tot + wg(ibnd, ik)*JAM_bnd
+        END DO
+
       CASE ('mlms')
         IF (lspinorb) THEN
           CALL i_atomic_jmj_to_mlms(l, nbnd, proj0(istart:iend, :), proj0_tmp(istart:iend, :))
         ELSE
           CALL i_atomic_cart_to_mlms(l, nbnd, num_spin, proj0(istart:iend, :), proj0_tmp(istart:iend, :))
         END IF
-        CALL i_atomic_angular_mlms(l, nbnd, num_spin, proj0_tmp(istart:iend, :), OAM(:, :, ikstot), SAM(:, :, ikstot))
+        !
+        DO ibnd = 1, nbnd
+          CALL i_atomic_angular_mlms(l, num_spin, proj0_tmp(istart:iend, ibnd), OAM_bnd, SAM_bnd)
+          IF (latomic_oam_nk) THEN
+            OAM_nk(:, ibnd, ikstot) = OAM_nk(:, ibnd, ikstot) + OAM_bnd
+            SAM_nk(:, ibnd, ikstot) = SAM_nk(:, ibnd, ikstot) + SAM_bnd
+          END IF
+          IF (lspinorb) THEN
+            CALL compute_JAM_bnd(proj0(istart:iend, ibnd), JAM_bnd)
+            IF (latomic_oam_nk) JAM_nk(:, ibnd, ikstot) = JAM_nk(:, ibnd, ikstot) + JAM_bnd
+          END IF
+          OAM_tot = OAM_tot + wg(ibnd, ik)*OAM_bnd
+          SAM_tot = SAM_tot + wg(ibnd, ik)*SAM_bnd
+          IF (lspinorb) JAM_tot = JAM_tot + wg(ibnd, ik)*JAM_bnd
+        END DO
       CASE DEFAULT
         CALL errore('i_atomic_calc', 'Unknown atomic_oam_basis', 1)
       END SELECT
@@ -194,6 +239,23 @@ CONTAINS
       CALL errore('i_atomic_calc', 'Not all atomic orbitals are processed', iend)
     END IF
 5125 CALL stop_clock('i_atomic_calc')
+  CONTAINS
+    SUBROUTINE compute_JAM_bnd(proj0_jmj, JAM_bnd)
+      COMPLEX(DP), INTENT(in) :: proj0_jmj(:)
+      REAL(DP), INTENT(out) :: JAM_bnd(3)
+      INTEGER::two_j, j_idx
+      REAL(DP)::JAM_up(3), JAM_dw(3)
+      two_j = 2*l + 1
+      j_idx = two_j + 1
+      CALL i_atomic_angular_j(two_j, proj0_jmj(:j_idx), JAM_up)
+      IF (l > 0) THEN
+        two_j = 2*l - 1
+        CALL i_atomic_angular_j(two_j, proj0_jmj(j_idx + 1:), JAM_dw)
+        JAM_bnd = JAM_up + JAM_dw
+      ELSE
+        JAM_bnd = JAM_up
+      END IF
+    END SUBROUTINE
   END SUBROUTINE i_atomic_calc
 
   !> for each idx
@@ -207,21 +269,49 @@ CONTAINS
       CALL poolrecover(proj, nbnd*natomwfc, nkstot, nks)
       CALL i_write_atomic_do(idx)
     END IF
-    IF (latomic_oam) THEN
-      CALL mp_sum(OAM, inter_pool_comm)
-      CALL mp_sum(SAM, inter_pool_comm)
-      CALL i_write_atomic_angular(am_unit(1), OAM)
-      CALL i_write_atomic_angular(am_unit(2), SAM)
+
+    IF (latomic_oam_tot) THEN
+      CALL mp_sum(OAM_tot, inter_pool_comm)
+      CALL mp_sum(SAM_tot, inter_pool_comm)
+      IF (lspinorb) CALL mp_sum(JAM_tot, inter_pool_comm)
+      CALL i_write_am_tot(am_unit(4), OAM_tot, SAM_tot, JAM_tot)
+    END IF
+
+    IF (latomic_oam_nk) THEN
+      CALL mp_sum(OAM_nk, inter_pool_comm)
+      CALL mp_sum(SAM_nk, inter_pool_comm)
+      CALL i_write_atomic_angular(am_unit(1), OAM_nk)
+      CALL i_write_atomic_angular(am_unit(2), SAM_nk)
       IF (lspinorb) THEN
-        JAM = OAM + SAM
-        CALL i_write_atomic_angular(am_unit(3), JAM)
+        CALL i_write_atomic_angular(am_unit(3), JAM_nk)
       END IF
       IF (idx >= 0) THEN
-        OAM = 0.0_DP
-        SAM = 0.0_DP
+        OAM_nk = 0.0_DP
+        SAM_nk = 0.0_DP
+        IF (lspinorb) JAM_nk = 0.0_DP
       END IF
     END IF
   CONTAINS
+    SUBROUTINE i_write_am_tot(io_unit, OAM_tot, SAM_tot, JAM_tot)
+      USE io_files, ONLY: ionode
+      INTEGER, INTENT(in)::io_unit
+      REAL(dp), INTENT(in)::OAM_tot(3), SAM_tot(3), JAM_tot(3)
+      IF (.NOT. ionode) RETURN
+      IF (lspinorb) THEN
+        IF (idx >= 0) THEN
+          WRITE (io_unit, '(I7,9F12.6)') idx, OAM_tot(1:3), SAM_tot(1:3), JAM_tot(1:3)
+        ELSE
+          WRITE (io_unit, '(9F12.6)') OAM_tot(1:3), SAM_tot(1:3), JAM_tot(1:3)
+        END IF
+      ELSE
+        IF (idx >= 0) THEN
+          WRITE (io_unit, '(I7,9F12.6)') idx, OAM_tot(1:3), SAM_tot(1:3)
+        ELSE
+          WRITE (io_unit, '(9F12.6)') OAM_tot(1:3), SAM_tot(1:3)
+        END IF
+      END IF
+    END SUBROUTINE
+    !
     SUBROUTINE i_write_atomic_angular(io_unit, angular)
       USE io_files, ONLY: ionode
       INTEGER, INTENT(in)::io_unit
@@ -249,13 +339,13 @@ CONTAINS
     DEALLOCATE (wfcatom)
     DEALLOCATE (proj0)
     IF (lwrite_atomic) CALL i_write_atomic_end()
-    IF (latomic_oam) THEN
+    IF (latomic_oam_nk) THEN
       CLOSE (am_unit(1))
       CLOSE (am_unit(2))
-      DEALLOCATE (OAM, SAM)
+      DEALLOCATE (OAM_nk, SAM_nk)
       IF (lspinorb) THEN
         CLOSE (am_unit(3))
-        DEALLOCATE (JAM)
+        DEALLOCATE (JAM_nk)
       END IF
     END IF
   END SUBROUTINE i_atomic_end
