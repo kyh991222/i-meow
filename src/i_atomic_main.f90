@@ -275,6 +275,9 @@ CONTAINS
       CALL mp_sum(SAM_tot, inter_pool_comm)
       IF (lspinorb) CALL mp_sum(JAM_tot, inter_pool_comm)
       CALL i_write_am_tot(am_unit(4), OAM_tot, SAM_tot, JAM_tot)
+      OAM_tot = 0.0_DP
+      SAM_tot = 0.0_DP
+      IF (lspinorb) JAM_tot = 0.0_DP
     END IF
 
     IF (latomic_oam_nk) THEN
