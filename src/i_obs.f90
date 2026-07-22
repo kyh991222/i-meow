@@ -6,7 +6,7 @@ SUBROUTINE i_observ_G(apsi, bpsi, observ)
   IMPLICIT NONE
   COMPLEX(DP), INTENT(IN)  :: apsi(npwx*npol, nbnd)
   COMPLEX(DP), INTENT(IN)  :: bpsi(npwx*npol, nbnd)
-  COMPLEX(DP), INTENT(OUT) :: observ(nbnd, nbnd)
+  COMPLEX(DP), INTENT(INOUT) :: observ(nbnd, nbnd)
   !
   CALL zgemm('C', 'N', nbnd, nbnd, npw, (1.D0, 0.D0), &
              apsi(1, 1), SIZE(apsi, 1), &
@@ -28,7 +28,7 @@ SUBROUTINE i_observ_G_pol(bpsi, O_mat)
   USE wvfct, ONLY: npwx, nbnd
   USE noncollin_module, ONLY: npol
   COMPLEX(DP), INTENT(IN) :: bpsi(npwx*npol, nbnd, 3)
-  COMPLEX(DP), INTENT(OUT) :: O_mat(nbnd, nbnd, 3)
+  COMPLEX(DP), INTENT(INOUT) :: O_mat(nbnd, nbnd, 3)
   INTEGER::ipol
   DO ipol = 1, 3
     CALL i_observ_G(evc, bpsi(:, :, ipol), O_mat(:, :, ipol))
@@ -63,7 +63,7 @@ SUBROUTINE i_observ_n(A_mat, B_mat, C_mat)
   IMPLICIT NONE
   COMPLEX(DP), INTENT(IN)::A_mat(nbnd, nbnd)
   COMPLEX(DP), INTENT(IN)::B_mat(nbnd, nbnd)
-  COMPLEX(DP), INTENT(OUT)::C_mat(nbnd, nbnd)
+  COMPLEX(DP), INTENT(INOUT)::C_mat(nbnd, nbnd)
   !
   CALL zgemm('N', 'N', nbnd, nbnd, nbnd, (1.D0, 0.D0), A_mat(1, 1), nbnd, &
              B_mat(1, 1), nbnd, (1.D0, 0.D0), C_mat(1, 1), nbnd)

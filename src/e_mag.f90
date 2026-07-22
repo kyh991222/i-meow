@@ -14,7 +14,9 @@ CONTAINS
   END SUBROUTINE e_mag_bcast
   !
   SUBROUTINE e_mag_setup()
+    USE constants, ONLY: BOHR_RADIUS_ANGS
     USE fft_base, ONLY: dfftp
+    USE cell_base, ONLY: alat
     USE ions_base, ONLY: nsp
     INTEGER::isp
     INTEGER, EXTERNAL::find_free_unit
@@ -27,9 +29,9 @@ CONTAINS
 
     iun_mag = find_free_unit()
     OPEN (UNIT=iun_mag, FILE=fn_mag)
-    WRITE (iun_mag, '("# ", A)') 'type, radius'
+    WRITE (iun_mag, '("# ", A)') 'type, radius (r_m) [Angstrom]'
     DO isp = 1, nsp
-      WRITE (iun_mag, '("# ", I0, 1X, F5.3)') isp, r_m(isp)
+      WRITE (iun_mag, '("# ", I0, 1X, F8.4)') isp, r_m(isp)*alat*BOHR_RADIUS_ANGS
     END DO
     WRITE (iun_mag, '("# ", A)') 'idx, iatom, charge, mag (x, y, z)'
   END SUBROUTINE e_mag_setup
