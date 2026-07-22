@@ -166,7 +166,7 @@ CONTAINS
   SUBROUTINE compute_angular(Lmat, proj0, oam_band)
     COMPLEX(DP), INTENT(IN) :: Lmat(norb, norb, 3)
     COMPLEX(DP), INTENT(IN) :: proj0(norb)
-    REAL(DP), INTENT(OUT) :: oam_band(3)
+    REAL(DP), INTENT(INOUT) :: oam_band(3)
     INTEGER::idir, iorb, jorb
     COMPLEX(DP)::tmp
     DO idir = 1, 3
@@ -179,7 +179,7 @@ CONTAINS
         END DO
       END DO
 
-      oam_band(idir) = REAL(tmp, DP)
+      oam_band(idir) = oam_band(idir) + REAL(tmp, DP)
     END DO
   END SUBROUTINE compute_angular
 END SUBROUTINE i_atomic_angular_cart

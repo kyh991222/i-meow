@@ -56,6 +56,11 @@ CONTAINS
     latom_orbital = lwrite_atomic .OR. latomic_oam_tot
     IF (.NOT. latom_orbital) RETURN
 
+    WRITE (stdout, "(5X,A)") "Atomic-projected Angular Momentum"
+    IF (lspinorb) THEN
+      WRITE (stdout, "(5X,A)") "- basis conversion: (j,m_j) to "//TRIM(atomic_oam_basis)
+    END IF
+
     CALL start_clock('i_atomic_init')
     CALL start_clock('e_atomic')
 
