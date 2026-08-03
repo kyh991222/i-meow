@@ -33,13 +33,14 @@ CONTAINS
                                    'invalid occupation entry', 1)
 
       READ (line, *) ik_g, ibnd, occ
-      occ_list(iocc)%ik_g = ik_g
-      occ_list(iocc)%ibnd = ibnd
-      occ_list(iocc)%occ = occ
-
-      IF (occ < 0.0_DP .OR. occ > 1.0_DP) THEN
+      IF (ABS(occ) > 1.0_DP) THEN
         CALL errore('i_occ_read_card', 'invalid occupation factor', 1)
       END IF
+
+      occ_list(iocc)%ik_g = ik_g
+      occ_list(iocc)%ibnd = ibnd
+      IF (occ < 0.0_DP) occ = 1 - ABS(occ)
+      occ_list(iocc)%occ = occ
     END DO
   END SUBROUTINE i_occ_read_card
   !
