@@ -9,6 +9,7 @@ MODULE i_occ
   END TYPE occ_data
   INTEGER::nocc = 0
   TYPE(occ_data), ALLOCATABLE::occ_list(:)
+  LOGICAL::weighted_occ = .FALSE.
 CONTAINS
   SUBROUTINE i_occ_read_card()
     USE parser, ONLY: read_line, field_count
@@ -39,7 +40,6 @@ CONTAINS
 
       occ_list(iocc)%ik_g = ik_g
       occ_list(iocc)%ibnd = ibnd
-      IF (occ < 0.0_DP) occ = 1 - ABS(occ)
       occ_list(iocc)%occ = occ
     END DO
   END SUBROUTINE i_occ_read_card
@@ -81,7 +81,18 @@ CONTAINS
         ik_g = occ_list(iocc)%ik_g
         ibnd = occ_list(iocc)%ibnd
         occ = occ_list(iocc)%occ
-        wg(ibnd, ik_g) = occ*wk(ik_g)
+
+        IF (weighted_occ) THEN
+          IF (occ < 0.0_DP) THEN
+            occ = wk(ik_g) - ABS(occ)
+          END IF
+          wg(ibnd, ik_g) = occ
+        ELSE
+          IF (occ < 0.0_DP) THEN
+            occ = 1 - ABS(occ)
+          END IF
+          wg(ibnd, ik_g) = occ*wk(ik_g)
+        END IF
       END DO
       nelec_new = SUM(wg(1:nbnd, 1:nkstot))
     END IF
