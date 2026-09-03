@@ -58,17 +58,26 @@ CONTAINS
       ibnd = occ_list(iocc)%ibnd
       ! read_card is called before klist is initialized,
       ! so we need to check the validity of ik_g and ibnd here.
-      IF (ik_g < 1 .OR. ik_g > nkstot) THEN
-        CALL errore('i_occ_apply', 'invalid k-point index', 1)
+      IF (ik_g < 1) THEN
+        WRITE (*, *) 'invalid k-point index = ', ik_g
+        CALL errore('i_occ_apply', 'k-point index must be a positive integer', iocc)
+      ELSE IF (ik_g > nkstot) THEN
+        WRITE (*, *) 'nkstot = ', nkstot, ' ik_g = ', ik_g
+        CALL errore('i_occ_apply', 'k-point index out of bounds', iocc)
       END IF
-      IF (ibnd < 1 .OR. ibnd > nbnd) THEN
-        CALL errore('i_occ_apply', 'invalid band index', 1)
+      IF (ibnd < 1) THEN
+        WRITE (*, *) 'invalid band index = ', ibnd
+        CALL errore('i_occ_apply', 'band index must be a positive integer', iocc)
+      ELSE IF (ibnd > nbnd) THEN
+        WRITE (*, *) 'nbnd = ', nbnd, ' ibnd = ', ibnd
+        CALL errore('i_occ_apply', 'band index out of bounds', iocc)
       END IF
 
       DO jocc = iocc + 1, nocc
         IF (ik_g == occ_list(jocc)%ik_g .AND. &
             ibnd == occ_list(jocc)%ibnd) THEN
-          CALL errore('i_occ_apply', 'duplicate occupation entry', 1)
+          WRITE (*, *) 'ik_g = ', ik_g, ' ibnd = ', ibnd
+          CALL errore('i_occ_apply', 'duplicate occupation entry', iocc)
         END IF
       END DO
     END DO
