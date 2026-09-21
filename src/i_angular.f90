@@ -52,19 +52,82 @@ CONTAINS
     S_psi = S_psi*(hbar/2) !< S = (hbar/2)sigma
   END SUBROUTINE i_Spin
   ! ================================================== !
+  !... Subroutines for field of Spin-Lattice Interaction (SLI) Operation
+  ! Ref. PRL 134, 256303 (2025)
+  SUBROUTINE i_SLI(p_mat, SLI)
+    USE kinds, ONLY: DP
+    USE i_const, ONLY: zi, m_e, hbar
+    USE wvfct, ONLY: et
+    USE e_wvfct, ONLY: nbnd, iks
+    COMPLEX(DP), INTENT(IN)::p_mat(nbnd, nbnd, 3)
+    COMPLEX(DP), INTENT(OUT)::SLI(nbnd, nbnd, 3)
+    INTEGER::ipol, jpol, kpol, ibnd, jbnd, kbnd
+    REAL(DP)::dE_nk, dE_mk
+    REAL(DP), PARAMETER::a0 = 1.0_DP
+    REAL(DP), PARAMETER::eta = m_e*a0**4/hbar**2
+    COMPLEX(DP), PARAMETER::factor = eta/(2*zi*hbar)
+
+    DO kpol = 1, 3
+      ipol = MOD(kpol, 3) + 1
+      jpol = MOD(kpol + 1, 3) + 1
+      DO jbnd = 1, nbnd
+        DO kbnd = 1, nbnd
+          dE_nk = et(jbnd, iks) - et(kbnd, iks)
+          DO ibnd = 1, nbnd
+            dE_mk = et(ibnd, iks) - et(kbnd, iks)
+            !
+            SLI(ibnd, jbnd, kpol) = SLI(ibnd, jbnd, kpol) &
+                                    + factor*(dE_nk + dE_mk) &
+                                    *(p_mat(ibnd, kbnd, ipol)*p_mat(kbnd, jbnd, jpol) &
+                                      - p_mat(ibnd, kbnd, jpol)*p_mat(kbnd, jbnd, ipol))
+          END DO
+        END DO
+      END DO
+    END DO
+  END SUBROUTINE
+
+  SUBROUTINE i_SLI_diag(p_mat, SLI)
+    USE kinds, ONLY: DP
+    USE i_const, ONLY: zi, m_e, hbar
+    USE wvfct, ONLY: et
+    USE e_wvfct, ONLY: nbnd, iks
+    COMPLEX(DP), INTENT(IN)::p_mat(nbnd, nbnd, 3)
+    REAL(DP), INTENT(OUT)::SLI(nbnd, 3)
+    INTEGER::ipol, jpol, kpol, ibnd, kbnd
+    REAL(DP)::dE_mk
+    REAL(DP), PARAMETER::a0 = 1.0_DP
+    REAL(DP), PARAMETER::eta = m_e*a0**4/hbar**2
+    COMPLEX(DP), PARAMETER::factor = eta/(2*zi*hbar)
+
+    DO kpol = 1, 3
+      ipol = MOD(kpol, 3) + 1
+      jpol = MOD(kpol + 1, 3) + 1
+      DO kbnd = 1, nbnd
+        DO ibnd = 1, nbnd
+          dE_mk = (et(ibnd, iks) - et(kbnd, iks))*2
+          !
+          SLI(ibnd, kpol) = SLI(ibnd, kpol) &
+                            + DBLE(factor*(dE_mk) &
+                                   *(p_mat(ibnd, kbnd, ipol)*p_mat(kbnd, ibnd, jpol) &
+                                     - p_mat(ibnd, kbnd, jpol)*p_mat(kbnd, ibnd, ipol)))
+        END DO
+      END DO
+    END DO
+  END SUBROUTINE i_SLI_diag
+  ! ================================================== !
   !... Subroutines for Orbital Angular Momentum Operation
   !
   !> Apply OAM Operator (L) (modern theory) \
   !> L_mn = Im{sum_k (v1_mk x v2_kn) / (dE_mk+dE_nk)}
-  SUBROUTINE i_L_mod(v_mat1, v_mat2, L_mat)
+  SUBROUTINE i_L_mod(p_mat1, p_mat2, L_mat)
     USE kinds, ONLY: DP
     USE wvfct, ONLY: et
     USE i_const, ONLY: zi, m_inv
     USE i_var, ONLY: eps_et
     USE e_wvfct, ONLY: nbnd, iks
     IMPLICIT NONE
-    COMPLEX(DP), INTENT(IN)::v_mat1(nbnd, nbnd, 3)
-    COMPLEX(DP), INTENT(IN)::v_mat2(nbnd, nbnd, 3)
+    COMPLEX(DP), INTENT(IN)::p_mat1(nbnd, nbnd, 3)
+    COMPLEX(DP), INTENT(IN)::p_mat2(nbnd, nbnd, 3)
     COMPLEX(DP), INTENT(OUT)::L_mat(nbnd, nbnd, 3)
     INTEGER::ibnd, jbnd, kbnd
     INTEGER::ipol, jpol, kpol
@@ -87,22 +150,22 @@ CONTAINS
             !
             L_mat(ibnd, jbnd, kpol) = L_mat(ibnd, jbnd, kpol) &
                                       + factor*dE_inv_sum &
-                                      *(v_mat1(ibnd, kbnd, ipol)*v_mat2(kbnd, jbnd, jpol) &
-                                        - v_mat1(ibnd, kbnd, jpol)*v_mat2(kbnd, jbnd, ipol))
+                                      *(p_mat1(ibnd, kbnd, ipol)*p_mat2(kbnd, jbnd, jpol) &
+                                        - p_mat1(ibnd, kbnd, jpol)*p_mat2(kbnd, jbnd, ipol))
           END DO
         END DO
       END DO
     END DO
   END SUBROUTINE i_L_mod
-  SUBROUTINE i_L_mod_diag(v_mat1, v_mat2, L_mat)
+  SUBROUTINE i_L_mod_diag(p_mat1, p_mat2, L_mat)
     USE kinds, ONLY: DP
     USE wvfct, ONLY: et
     USE i_const, ONLY: zi, m_inv
     USE i_var, ONLY: eps_et
     USE e_wvfct, ONLY: nbnd, iks
     IMPLICIT NONE
-    COMPLEX(DP), INTENT(IN)::v_mat1(nbnd, nbnd, 3)
-    COMPLEX(DP), INTENT(IN)::v_mat2(nbnd, nbnd, 3)
+    COMPLEX(DP), INTENT(IN)::p_mat1(nbnd, nbnd, 3)
+    COMPLEX(DP), INTENT(IN)::p_mat2(nbnd, nbnd, 3)
     REAL(DP), INTENT(OUT)::L_mat(nbnd, 3)
     INTEGER::ibnd, kbnd
     INTEGER::ipol, jpol, kpol
@@ -119,8 +182,8 @@ CONTAINS
           dE_nk = et(ibnd, iks) - et(kbnd, iks)
           IF (ABS(dE_nk) <= eps_et) CYCLE
           L_mat(ibnd, kpol) = L_mat(ibnd, kpol) &
-                              + AIMAG((v_mat1(ibnd, kbnd, ipol)*v_mat2(kbnd, ibnd, jpol) &
-                                       - v_mat1(ibnd, kbnd, jpol)*v_mat2(kbnd, ibnd, ipol))) &
+                              + AIMAG((p_mat1(ibnd, kbnd, ipol)*p_mat2(kbnd, ibnd, jpol) &
+                                       - p_mat1(ibnd, kbnd, jpol)*p_mat2(kbnd, ibnd, ipol))) &
                               *factor/dE_nk
         END DO
       END DO
@@ -306,12 +369,4 @@ CONTAINS
     CALL i_observ_G_pol(rxp_psi_G, rxp_mat)
     CALL mp_sum(rxp_mat, intra_bgrp_comm)
   END SUBROUTINE i_rxp_mat
-
-  ! ================================================== !
-  !... Subroutines for Spin-Lattice Interaction operation
-  !> Apply SLI Operator (Lambda)
-  SUBROUTINE i_Lambda_psi()
-    IMPLICIT NONE
-    CALL errore('i_Lambda_psi', "This subroutine not implemented yet.", 1)
-  END SUBROUTINE i_Lambda_psi
 END MODULE i_angular
