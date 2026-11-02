@@ -3,6 +3,7 @@ MODULE i_atomic
   USE klist, ONLY: nkstot
   USE wvfct, ONLY: nbnd
   USE basis, ONLY: natomwfc
+  USE ions_base, ONLY: nat
   USE noncollin_module, ONLY: lspinorb
   USE projections, ONLY: wfc_label, proj
   IMPLICIT NONE
@@ -12,6 +13,8 @@ MODULE i_atomic
   !< write atomic orbital coefficients
   LOGICAL::latomic_oam_nk = .FALSE.
   !< write atomic orbital angular momentum and spin angular momentum for each k-point
+  LOGICAL::latomic_oam_site = .FALSE.
+  !< write occupied atomic orbital angular momentum resolved by atomic site
   LOGICAL::latomic_delta_lq = .FALSE.
   !< write the q_h-free quantum correction to atomic L_z
   LOGICAL::latomic_oam_tot = .FALSE.
@@ -22,8 +25,9 @@ MODULE i_atomic
   COMPLEX(DP), ALLOCATABLE :: wfcatom(:, :, :)
   COMPLEX(DP), ALLOCATABLE::proj0(:, :)
   INTEGER, ALLOCATABLE::unit(:)
-  INTEGER::am_unit(5)
+  INTEGER::am_unit(6)
   REAL(DP), ALLOCATABLE::OAM_nk(:, :, :), SAM_nk(:, :, :), JAM_nk(:, :, :)
+  REAL(DP), ALLOCATABLE::OAM_site(:, :)
   REAL(DP), ALLOCATABLE::delta_LQ_z(:, :)
   REAL(DP)::OAM_tot(3), SAM_tot(3), JAM_tot(3)
   ! TYPE(wfc_label), ALLOCATABLE::nlmchi_mlms(:)
@@ -52,12 +56,14 @@ CONTAINS
     INTEGER, EXTERNAL::find_free_unit
     CALL mp_bcast(lwrite_atomic, ionode_id, intra_image_comm)
     CALL mp_bcast(latomic_oam_nk, ionode_id, intra_image_comm)
+    CALL mp_bcast(latomic_oam_site, ionode_id, intra_image_comm)
     CALL mp_bcast(latomic_delta_lq, ionode_id, intra_image_comm)
     CALL mp_bcast(latomic_oam_tot, ionode_id, intra_image_comm)
     CALL mp_bcast(atomic_oam_basis, ionode_id, intra_image_comm)
 
     IF (latomic_oam_nk) latomic_oam_tot = .TRUE.
-    latom_orbital = lwrite_atomic .OR. latomic_oam_tot .OR. latomic_delta_lq
+    latom_orbital = lwrite_atomic .OR. latomic_oam_tot .OR. &
+                    latomic_oam_site .OR. latomic_delta_lq
     IF (.NOT. latom_orbital) RETURN
 
     WRITE (stdout, "(5X,A)") "Atomic-projected Angular Momentum"
@@ -108,6 +114,13 @@ CONTAINS
     ALLOCATE (proj0(natomwfc, nbnd))
 
     IF (lwrite_atomic) CALL i_write_atomic_init()
+    IF (latomic_oam_site) THEN
+      am_unit(6) = find_free_unit()
+      OPEN (am_unit(6), file='atomic_oam_site.dat')
+      WRITE (am_unit(6), 1528)
+      ALLOCATE (OAM_site(3, nat))
+      OAM_site = 0.0_DP
+    END IF
     IF (latomic_delta_lq) THEN
       am_unit(5) = find_free_unit()
       OPEN (am_unit(5), file='atomic_delta_lqrot_z.dat')
@@ -149,6 +162,7 @@ CONTAINS
     CALL stop_clock('i_atomic_init')
 1526 FORMAT("# (idx,) ik, ibnd, AM_x, AM_y, AM_z [hbar]")
 1527 FORMAT("# q_h=2*pi/c: (idx,) ik, ibnd, delta_LQrot_z")
+1528 FORMAT("# (idx,) iatom, OAM_x, OAM_y, OAM_z, OAM_r [hbar], OAM_theta, OAM_phi [deg]")
   END SUBROUTINE i_atomic_init
 
   !> for each k
@@ -167,7 +181,7 @@ CONTAINS
     USE i_ppsi, ONLY: i_compute_pmat
     INTEGER, INTENT(in)::ik
     COMPLEX(DP), INTENT(IN)::evc(:, :)
-    INTEGER::npw_, ikstot, ibnd, jbnd, lbnd, istart, iend, l
+    INTEGER::npw_, ikstot, ibnd, jbnd, lbnd, istart, iend, na, l
     INTEGER, EXTERNAL::global_kpoint_index
     COMPLEX(DP)::proj0_tmp(natomwfc, nbnd)
     INTEGER, PARAMETER::num_spin = 2
@@ -198,7 +212,8 @@ CONTAINS
       proj(:, :, ik) = ABS(proj0(:, :))**2
     END IF
 
-    IF (.NOT. (latomic_oam_tot .OR. latomic_delta_lq)) GOTO 5125
+    IF (.NOT. (latomic_oam_tot .OR. latomic_oam_site .OR. &
+               latomic_delta_lq)) GOTO 5125
 
     IF (nspin /= 4) THEN
       CALL errore('i_atomic_calc', 'Not implemented for nspin /= 4', nspin)
@@ -211,6 +226,7 @@ CONTAINS
     END IF
     istart = 1
     DO WHILE (istart <= natomwfc)
+      na = nlmchi(istart)%na
       l = nlmchi(istart)%l
       iend = istart + num_spin*(2*l + 1) - 1
 
@@ -234,7 +250,7 @@ CONTAINS
             END DO
           END DO
         END IF
-        IF (latomic_oam_tot) THEN
+        IF (latomic_oam_tot .OR. latomic_oam_site) THEN
         DO ibnd = 1, nbnd
           CALL i_atomic_angular_cart(l, num_spin, proj0_tmp(istart:iend, ibnd), OAM_bnd, SAM_bnd)
           IF (latomic_oam_nk) THEN
@@ -245,9 +261,13 @@ CONTAINS
             CALL compute_JAM_bnd(proj0(istart:iend, ibnd), JAM_bnd)
             IF (latomic_oam_nk) JAM_nk(:, ibnd, ikstot) = JAM_nk(:, ibnd, ikstot) + JAM_bnd
           END IF
-          OAM_tot = OAM_tot + wg(ibnd, ik)*OAM_bnd
-          SAM_tot = SAM_tot + wg(ibnd, ik)*SAM_bnd
-          IF (lspinorb) JAM_tot = JAM_tot + wg(ibnd, ik)*JAM_bnd
+          IF (latomic_oam_site) &
+            OAM_site(:, na) = OAM_site(:, na) + wg(ibnd, ik)*OAM_bnd
+          IF (latomic_oam_tot) THEN
+            OAM_tot = OAM_tot + wg(ibnd, ik)*OAM_bnd
+            SAM_tot = SAM_tot + wg(ibnd, ik)*SAM_bnd
+            IF (lspinorb) JAM_tot = JAM_tot + wg(ibnd, ik)*JAM_bnd
+          END IF
         END DO
         END IF
 
@@ -269,7 +289,7 @@ CONTAINS
             END DO
           END DO
         END IF
-        IF (latomic_oam_tot) THEN
+        IF (latomic_oam_tot .OR. latomic_oam_site) THEN
         DO ibnd = 1, nbnd
           CALL i_atomic_angular_mlms(l, num_spin, proj0_tmp(istart:iend, ibnd), OAM_bnd, SAM_bnd)
           IF (latomic_oam_nk) THEN
@@ -280,9 +300,13 @@ CONTAINS
             CALL compute_JAM_bnd(proj0(istart:iend, ibnd), JAM_bnd)
             IF (latomic_oam_nk) JAM_nk(:, ibnd, ikstot) = JAM_nk(:, ibnd, ikstot) + JAM_bnd
           END IF
-          OAM_tot = OAM_tot + wg(ibnd, ik)*OAM_bnd
-          SAM_tot = SAM_tot + wg(ibnd, ik)*SAM_bnd
-          IF (lspinorb) JAM_tot = JAM_tot + wg(ibnd, ik)*JAM_bnd
+          IF (latomic_oam_site) &
+            OAM_site(:, na) = OAM_site(:, na) + wg(ibnd, ik)*OAM_bnd
+          IF (latomic_oam_tot) THEN
+            OAM_tot = OAM_tot + wg(ibnd, ik)*OAM_bnd
+            SAM_tot = SAM_tot + wg(ibnd, ik)*SAM_bnd
+            IF (lspinorb) JAM_tot = JAM_tot + wg(ibnd, ik)*JAM_bnd
+          END IF
         END DO
         END IF
       CASE DEFAULT
@@ -380,6 +404,12 @@ CONTAINS
       END IF
     END IF
 
+    IF (latomic_oam_site) THEN
+      CALL mp_sum(OAM_site, inter_pool_comm)
+      CALL i_write_atomic_oam_site(am_unit(6), OAM_site)
+      OAM_site = 0.0_DP
+    END IF
+
     IF (latomic_delta_lq) THEN
       CALL mp_sum(delta_LQ_z, inter_pool_comm)
       CALL i_write_atomic_delta_lq(am_unit(5), delta_LQ_z)
@@ -444,6 +474,35 @@ CONTAINS
         END DO
       END DO
     END SUBROUTINE i_write_atomic_delta_lq
+    !
+    SUBROUTINE i_write_atomic_oam_site(io_unit, oam)
+      USE io_files, ONLY: ionode
+      USE ions_base, ONLY: nat
+      INTEGER, INTENT(in)::io_unit
+      REAL(DP), INTENT(in)::oam(3, nat)
+      INTEGER::na
+      REAL(DP)::oam_r, oam_theta, oam_phi
+      IF (.NOT. ionode) RETURN
+      DO na = 1, nat
+        oam_r = SQRT(SUM(oam(:, na)**2))
+        IF (oam_r > TINY(1.0_DP)) THEN
+          oam_theta = ACOS(MAX(-1.0_DP, MIN(1.0_DP, oam(3, na)/oam_r))) &
+                      *180.0_DP/ACOS(-1.0_DP)
+          oam_phi = ATAN2(oam(2, na), oam(1, na)) &
+                    *180.0_DP/ACOS(-1.0_DP)
+        ELSE
+          oam_theta = 0.0_DP
+          oam_phi = 0.0_DP
+        END IF
+        IF (idx >= 0) THEN
+          WRITE (io_unit, '(2I7,4ES14.5E3, 2F9.2)') &
+            idx, na, oam(:, na), oam_r, oam_theta, oam_phi
+        ELSE
+          WRITE (io_unit, '(I7,4ES14.5E3, 2F9.2)') &
+            na, oam(:, na), oam_r, oam_theta, oam_phi
+        END IF
+      END DO
+    END SUBROUTINE i_write_atomic_oam_site
   END SUBROUTINE i_atomic_write
 
   SUBROUTINE i_atomic_end()
@@ -460,6 +519,10 @@ CONTAINS
         CLOSE (am_unit(3))
         DEALLOCATE (JAM_nk)
       END IF
+    END IF
+    IF (latomic_oam_site) THEN
+      CLOSE (am_unit(6))
+      DEALLOCATE (OAM_site)
     END IF
     IF (latomic_delta_lq) THEN
       CLOSE (am_unit(5))
