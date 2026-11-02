@@ -12,6 +12,8 @@ MODULE i_atomic
   !< write atomic orbital coefficients
   LOGICAL::latomic_oam_nk = .FALSE.
   !< write atomic orbital angular momentum and spin angular momentum for each k-point
+  LOGICAL::latomic_delta_lq = .FALSE.
+  !< write the q_h-free quantum correction to atomic L_z
   LOGICAL::latomic_oam_tot = .FALSE.
   !< write total sum of atomic orbital angular momentum and spin angular momentum
   CHARACTER(len=4)::atomic_oam_basis = 'cart'
@@ -20,8 +22,9 @@ MODULE i_atomic
   COMPLEX(DP), ALLOCATABLE :: wfcatom(:, :, :)
   COMPLEX(DP), ALLOCATABLE::proj0(:, :)
   INTEGER, ALLOCATABLE::unit(:)
-  INTEGER::am_unit(4)
+  INTEGER::am_unit(5)
   REAL(DP), ALLOCATABLE::OAM_nk(:, :, :), SAM_nk(:, :, :), JAM_nk(:, :, :)
+  REAL(DP), ALLOCATABLE::delta_LQ_z(:, :)
   REAL(DP)::OAM_tot(3), SAM_tot(3), JAM_tot(3)
   ! TYPE(wfc_label), ALLOCATABLE::nlmchi_mlms(:)
 CONTAINS
@@ -49,11 +52,12 @@ CONTAINS
     INTEGER, EXTERNAL::find_free_unit
     CALL mp_bcast(lwrite_atomic, ionode_id, intra_image_comm)
     CALL mp_bcast(latomic_oam_nk, ionode_id, intra_image_comm)
+    CALL mp_bcast(latomic_delta_lq, ionode_id, intra_image_comm)
     CALL mp_bcast(latomic_oam_tot, ionode_id, intra_image_comm)
     CALL mp_bcast(atomic_oam_basis, ionode_id, intra_image_comm)
 
     IF (latomic_oam_nk) latomic_oam_tot = .TRUE.
-    latom_orbital = lwrite_atomic .OR. latomic_oam_tot
+    latom_orbital = lwrite_atomic .OR. latomic_oam_tot .OR. latomic_delta_lq
     IF (.NOT. latom_orbital) RETURN
 
     WRITE (stdout, "(5X,A)") "Atomic-projected Angular Momentum"
@@ -104,6 +108,13 @@ CONTAINS
     ALLOCATE (proj0(natomwfc, nbnd))
 
     IF (lwrite_atomic) CALL i_write_atomic_init()
+    IF (latomic_delta_lq) THEN
+      am_unit(5) = find_free_unit()
+      OPEN (am_unit(5), file='atomic_delta_lqrot_z.dat')
+      WRITE (am_unit(5), 1527)
+      ALLOCATE (delta_LQ_z(nbnd, nkstot))
+      delta_LQ_z = 0.0_DP
+    END IF
     IF (latomic_oam_tot) THEN
       am_unit(4) = find_free_unit()
       OPEN (am_unit(4), file='atomic_am_tot.dat')
@@ -137,6 +148,7 @@ CONTAINS
     END IF
     CALL stop_clock('i_atomic_init')
 1526 FORMAT("# (idx,) ik, ibnd, AM_x, AM_y, AM_z [hbar]")
+1527 FORMAT("# q_h=2*pi/c: (idx,) ik, ibnd, delta_LQrot_z")
   END SUBROUTINE i_atomic_init
 
   !> for each k
@@ -145,16 +157,25 @@ CONTAINS
     USE lsda_mod, ONLY: nspin
     USE projections, ONLY: nlmchi, proj
     USE becmod, ONLY: calbec
-    USE wvfct, ONLY: nbnd, npwx, wg
+    USE wvfct, ONLY: nbnd, npwx, wg, et
     USE noncollin_module, ONLY: noncolin, npol
     USE io_files, ONLY: ionode
+    USE constants, ONLY: tpi
+    USE cell_base, ONLY: alat, at
+    USE i_const, ONLY: m_inv
+    USE i_var, ONLY: eps_et
+    USE i_ppsi, ONLY: i_compute_pmat
     INTEGER, INTENT(in)::ik
     COMPLEX(DP), INTENT(IN)::evc(:, :)
-    INTEGER::npw_, ikstot, ibnd, istart, iend, l
+    INTEGER::npw_, ikstot, ibnd, jbnd, lbnd, istart, iend, l
     INTEGER, EXTERNAL::global_kpoint_index
     COMPLEX(DP)::proj0_tmp(natomwfc, nbnd)
     INTEGER, PARAMETER::num_spin = 2
     REAL(DP)::OAM_bnd(3), SAM_bnd(3), JAM_bnd(3)
+    COMPLEX(DP)::OAM_nm(3), qrot_sum
+    COMPLEX(DP), ALLOCATABLE::Lz_nm(:, :)
+    COMPLEX(DP), ALLOCATABLE::p_psi(:, :, :), p_mat(:, :, :)
+    REAL(DP)::dE_nm, q_h
     IF (.NOT. latom_orbital) RETURN
     CALL start_clock('i_atomic_calc')
 
@@ -177,13 +198,17 @@ CONTAINS
       proj(:, :, ik) = ABS(proj0(:, :))**2
     END IF
 
-    IF (.NOT. latomic_oam_tot) GOTO 5125
+    IF (.NOT. (latomic_oam_tot .OR. latomic_delta_lq)) GOTO 5125
 
     IF (nspin /= 4) THEN
       CALL errore('i_atomic_calc', 'Not implemented for nspin /= 4', nspin)
     END IF
 
     ikstot = global_kpoint_index(nkstot, ik)
+    IF (latomic_delta_lq) THEN
+      ALLOCATE (Lz_nm(nbnd, nbnd))
+      Lz_nm = (0.0_DP, 0.0_DP)
+    END IF
     istart = 1
     DO WHILE (istart <= natomwfc)
       l = nlmchi(istart)%l
@@ -198,6 +223,18 @@ CONTAINS
           proj0_tmp(istart:iend, :) = proj0(istart:iend, :)
         END IF
         !
+        IF (latomic_delta_lq) THEN
+          DO jbnd = 1, nbnd
+            DO ibnd = 1, jbnd
+              CALL i_atomic_angular_cart_nmk(l, num_spin, &
+                                             proj0_tmp(istart:iend, ibnd), proj0_tmp(istart:iend, jbnd), OAM_nm)
+              Lz_nm(ibnd, jbnd) = Lz_nm(ibnd, jbnd) + OAM_nm(3)
+              IF (ibnd /= jbnd) &
+                Lz_nm(jbnd, ibnd) = Lz_nm(jbnd, ibnd) + CONJG(OAM_nm(3))
+            END DO
+          END DO
+        END IF
+        IF (latomic_oam_tot) THEN
         DO ibnd = 1, nbnd
           CALL i_atomic_angular_cart(l, num_spin, proj0_tmp(istart:iend, ibnd), OAM_bnd, SAM_bnd)
           IF (latomic_oam_nk) THEN
@@ -212,6 +249,7 @@ CONTAINS
           SAM_tot = SAM_tot + wg(ibnd, ik)*SAM_bnd
           IF (lspinorb) JAM_tot = JAM_tot + wg(ibnd, ik)*JAM_bnd
         END DO
+        END IF
 
       CASE ('mlms')
         IF (lspinorb) THEN
@@ -220,6 +258,18 @@ CONTAINS
           CALL i_atomic_cart_to_mlms(l, nbnd, num_spin, proj0(istart:iend, :), proj0_tmp(istart:iend, :))
         END IF
         !
+        IF (latomic_delta_lq) THEN
+          DO jbnd = 1, nbnd
+            DO ibnd = 1, jbnd
+              CALL i_atomic_angular_mlms_nmk(l, num_spin, &
+                                             proj0_tmp(istart:iend, ibnd), proj0_tmp(istart:iend, jbnd), OAM_nm)
+              Lz_nm(ibnd, jbnd) = Lz_nm(ibnd, jbnd) + OAM_nm(3)
+              IF (ibnd /= jbnd) &
+                Lz_nm(jbnd, ibnd) = Lz_nm(jbnd, ibnd) + CONJG(OAM_nm(3))
+            END DO
+          END DO
+        END IF
+        IF (latomic_oam_tot) THEN
         DO ibnd = 1, nbnd
           CALL i_atomic_angular_mlms(l, num_spin, proj0_tmp(istart:iend, ibnd), OAM_bnd, SAM_bnd)
           IF (latomic_oam_nk) THEN
@@ -234,6 +284,7 @@ CONTAINS
           SAM_tot = SAM_tot + wg(ibnd, ik)*SAM_bnd
           IF (lspinorb) JAM_tot = JAM_tot + wg(ibnd, ik)*JAM_bnd
         END DO
+        END IF
       CASE DEFAULT
         CALL errore('i_atomic_calc', 'Unknown atomic_oam_basis', 1)
       END SELECT
@@ -242,6 +293,35 @@ CONTAINS
 
     IF (iend /= natomwfc) THEN
       CALL errore('i_atomic_calc', 'Not all atomic orbitals are processed', iend)
+    END IF
+    IF (latomic_delta_lq) THEN
+      ALLOCATE (p_psi(npwx*npol, nbnd, 3), p_mat(nbnd, nbnd, 3))
+      CALL i_compute_pmat(evc, p_psi, p_mat)
+      q_h = tpi/(alat*SQRT(SUM(at(:, 3)**2)))
+
+      ! Previous expression (q_h omitted):
+      ! delta_LQ_z(:, ibnd, ikstot) = -2*v_{nk,s}*Lz_sum
+      ! Lz_sum = SUM_{m /= n} ABS(Lz_nm(n,m))**2/(et(n,k)-et(m,k))
+
+      ! delta L_{nk,z}^{Q-rot} = -Re SUM_{m /= n,l} Lz_nm(n,m)
+      !   * [v_z(m,l)*Lz_nm(l,n) + Lz_nm(m,l)*v_z(l,n)]
+      !   / [et(n,k)-et(m,k)], where q_h = 2*pi/c and
+      !   c = alat*|at(:,3)|.
+      DO ibnd = 1, nbnd
+        qrot_sum = (0.0_DP, 0.0_DP)
+        DO jbnd = 1, nbnd
+          IF (ibnd == jbnd) CYCLE
+          dE_nm = et(ibnd, ik) - et(jbnd, ik)
+          IF (ABS(dE_nm) <= eps_et) CYCLE
+          DO lbnd = 1, nbnd
+            qrot_sum = qrot_sum + Lz_nm(ibnd, jbnd)*m_inv* &
+                       (p_mat(jbnd, lbnd, 3)*Lz_nm(lbnd, ibnd) + &
+                        Lz_nm(jbnd, lbnd)*p_mat(lbnd, ibnd, 3))/dE_nm
+          END DO
+        END DO
+        delta_LQ_z(ibnd, ikstot) = -q_h*REAL(qrot_sum, DP)
+      END DO
+      DEALLOCATE (Lz_nm, p_psi, p_mat)
     END IF
 5125 CALL stop_clock('i_atomic_calc')
   CONTAINS
@@ -299,6 +379,12 @@ CONTAINS
         IF (lspinorb) JAM_nk = 0.0_DP
       END IF
     END IF
+
+    IF (latomic_delta_lq) THEN
+      CALL mp_sum(delta_LQ_z, inter_pool_comm)
+      CALL i_write_atomic_delta_lq(am_unit(5), delta_LQ_z)
+      IF (idx >= 0) delta_LQ_z = 0.0_DP
+    END IF
   CONTAINS
     SUBROUTINE i_write_am_tot(io_unit, OAM_tot, SAM_tot, JAM_tot)
       USE io_files, ONLY: ionode
@@ -339,6 +425,25 @@ CONTAINS
         END DO
       END DO
     END SUBROUTINE i_write_atomic_angular
+    !
+    SUBROUTINE i_write_atomic_delta_lq(io_unit, delta_lq)
+      USE io_files, ONLY: ionode
+      INTEGER, INTENT(in)::io_unit
+      REAL(DP), INTENT(in)::delta_lq(nbnd, nkstot)
+      INTEGER::ibnd, ikstot
+      IF (.NOT. ionode) RETURN
+      DO ikstot = 1, nkstot
+        DO ibnd = 1, nbnd
+          IF (idx >= 0) THEN
+            WRITE (io_unit, '(2I7,I6,ES14.5E3)') &
+              idx, ikstot, ibnd, delta_lq(ibnd, ikstot)
+          ELSE
+            WRITE (io_unit, '(I7,I6,ES14.5E3)') &
+              ikstot, ibnd, delta_lq(ibnd, ikstot)
+          END IF
+        END DO
+      END DO
+    END SUBROUTINE i_write_atomic_delta_lq
   END SUBROUTINE i_atomic_write
 
   SUBROUTINE i_atomic_end()
@@ -355,6 +460,10 @@ CONTAINS
         CLOSE (am_unit(3))
         DEALLOCATE (JAM_nk)
       END IF
+    END IF
+    IF (latomic_delta_lq) THEN
+      CLOSE (am_unit(5))
+      DEALLOCATE (delta_LQ_z)
     END IF
   END SUBROUTINE i_atomic_end
 

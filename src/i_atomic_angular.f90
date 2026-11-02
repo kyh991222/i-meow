@@ -79,6 +79,49 @@ SUBROUTINE i_atomic_angular_mlms(l_in, nspin, proj0_mlms, OAM, SAM)
   END IF
 END SUBROUTINE i_atomic_angular_mlms
 
+!> Calculate <psi_n|L|psi_m> in the complex |l,m_l>|sigma_z> basis.
+!! Unlike i_atomic_angular_mlms, the bra and ket may belong to different bands.
+SUBROUTINE i_atomic_angular_mlms_nmk(l_in, nspin, proj_bra, proj_ket, OAM)
+  USE kinds, ONLY: DP
+  IMPLICIT NONE
+  INTEGER, INTENT(IN) :: l_in, nspin
+  COMPLEX(DP), INTENT(IN) :: proj_bra(nspin*(2*l_in + 1))
+  COMPLEX(DP), INTENT(IN) :: proj_ket(nspin*(2*l_in + 1))
+  COMPLEX(DP), INTENT(OUT) :: OAM(3)
+  INTEGER :: norb, ispin, is0, im, m_l
+  REAL(DP) :: ladder
+  COMPLEX(DP) :: bra_m, bra_mp1, ket_m, ket_mp1
+
+  IF (l_in < 0) THEN
+    CALL errore("i_atomic_angular_mlms_nmk", &
+                "Invalid l value", ABS(l_in))
+  END IF
+
+  norb = 2*l_in + 1
+  OAM = (0.0_DP, 0.0_DP)
+  DO ispin = 1, nspin
+    is0 = (ispin - 1)*norb
+    DO im = 1, norb - 1
+      m_l = im - l_in - 1
+      bra_m = proj_bra(is0 + im)
+      bra_mp1 = proj_bra(is0 + im + 1)
+      ket_m = proj_ket(is0 + im)
+      ket_mp1 = proj_ket(is0 + im + 1)
+      ladder = SQRT(REAL(l_in*(l_in + 1) - m_l*(m_l + 1), DP))
+
+      OAM(1) = OAM(1) + 0.5_DP*ladder* &
+               (CONJG(bra_mp1)*ket_m + CONJG(bra_m)*ket_mp1)
+      OAM(2) = OAM(2) + 0.5_DP*CMPLX(0.0_DP, 1.0_DP, DP)*ladder* &
+               (CONJG(bra_m)*ket_mp1 - CONJG(bra_mp1)*ket_m)
+      OAM(3) = OAM(3) + REAL(m_l, DP)*CONJG(bra_m)*ket_m
+    END DO
+    im = norb
+    m_l = im - l_in - 1
+    OAM(3) = OAM(3) + REAL(m_l, DP)* &
+             CONJG(proj_bra(is0 + im))*proj_ket(is0 + im)
+  END DO
+END SUBROUTINE i_atomic_angular_mlms_nmk
+
 SUBROUTINE i_atomic_angular_cart(l_in, nspin, proj0_cart, OAM, SAM)
   USE kinds, ONLY: DP
   IMPLICIT NONE
@@ -183,6 +226,62 @@ CONTAINS
     END DO
   END SUBROUTINE compute_angular
 END SUBROUTINE i_atomic_angular_cart
+
+!> Calculate <psi_n|L|psi_m> in the real Cartesian orbital basis.
+SUBROUTINE i_atomic_angular_cart_nmk(l_in, nspin, proj_bra, proj_ket, OAM)
+  USE kinds, ONLY: DP
+  USE i_const, ONLY: zi
+  IMPLICIT NONE
+  INTEGER, INTENT(IN) :: l_in, nspin
+  COMPLEX(DP), INTENT(IN) :: proj_bra(nspin*(2*l_in + 1))
+  COMPLEX(DP), INTENT(IN) :: proj_ket(nspin*(2*l_in + 1))
+  COMPLEX(DP), INTENT(OUT) :: OAM(3)
+  COMPLEX(DP), SAVE :: Lp(3, 3, 3), Ld(5, 5, 3)
+  LOGICAL, SAVE :: binit = .FALSE.
+  INTEGER :: norb, ispin, is0, idir, iorb, jorb
+  REAL(DP), PARAMETER :: sqrt3 = SQRT(3.0_DP)
+
+  IF (l_in < 0 .OR. l_in > 2) THEN
+    CALL errore("i_atomic_angular_cart_nmk", &
+                "Invalid l value", ABS(l_in))
+  END IF
+
+  IF (.NOT. binit) THEN
+    Lp = (0.0_DP, 0.0_DP)
+    Lp(1, 3, 1) = zi; Lp(3, 1, 1) = -zi
+    Lp(1, 2, 2) = -zi; Lp(2, 1, 2) = zi
+    Lp(2, 3, 3) = -zi; Lp(3, 2, 3) = zi
+
+    Ld = (0.0_DP, 0.0_DP)
+    Ld(1, 3, 1) = sqrt3*zi; Ld(2, 5, 1) = zi; Ld(3, 4, 1) = -zi
+    Ld(3, 1, 1) = -sqrt3*zi; Ld(5, 2, 1) = -zi; Ld(4, 3, 1) = zi
+    Ld(1, 2, 2) = -sqrt3*zi; Ld(2, 4, 2) = -zi; Ld(3, 5, 2) = -zi
+    Ld(2, 1, 2) = sqrt3*zi; Ld(4, 2, 2) = zi; Ld(5, 3, 2) = zi
+    Ld(2, 3, 3) = -zi; Ld(4, 5, 3) = -2.0_DP*zi
+    Ld(3, 2, 3) = zi; Ld(5, 4, 3) = 2.0_DP*zi
+    binit = .TRUE.
+  END IF
+
+  norb = 2*l_in + 1
+  OAM = (0.0_DP, 0.0_DP)
+  DO ispin = 1, nspin
+    is0 = (ispin - 1)*norb
+    DO idir = 1, 3
+      DO jorb = 1, norb
+        DO iorb = 1, norb
+          SELECT CASE (l_in)
+          CASE (1)
+            OAM(idir) = OAM(idir) + CONJG(proj_bra(is0 + iorb))* &
+                        Lp(iorb, jorb, idir)*proj_ket(is0 + jorb)
+          CASE (2)
+            OAM(idir) = OAM(idir) + CONJG(proj_bra(is0 + iorb))* &
+                        Ld(iorb, jorb, idir)*proj_ket(is0 + jorb)
+          END SELECT
+        END DO
+      END DO
+    END DO
+  END DO
+END SUBROUTINE i_atomic_angular_cart_nmk
 
 SUBROUTINE i_atomic_angular_j(two_j, proj0_jmj, JAM)
   USE kinds, ONLY: DP
