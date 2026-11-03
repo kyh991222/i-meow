@@ -70,6 +70,8 @@ CONTAINS
     WRITE (stdout, "(5X,A)") "Atomic-projected Angular Momentum"
     IF (lspinorb) THEN
       WRITE (stdout, "(5X,A)") "- basis conversion: (j,m_j) to "//TRIM(atomic_oam_basis)
+    ELSE
+      WRITE (stdout, "(5X,A)") "- basis conversion: QE real harmonics to "//TRIM(atomic_oam_basis)
     END IF
 
     CALL start_clock('i_atomic_init')
@@ -196,6 +198,7 @@ CONTAINS
     INTEGER::npw_, ikstot, ibnd, jbnd, lbnd, istart, iend, na, l
     INTEGER, EXTERNAL::global_kpoint_index
     COMPLEX(DP)::proj0_tmp(natomwfc, nbnd)
+    COMPLEX(DP), ALLOCATABLE::proj0_cart(:, :)
     INTEGER, PARAMETER::num_spin = 2
     REAL(DP)::OAM_bnd(3), SAM_bnd(3), JAM_bnd(3)
     COMPLEX(DP)::OAM_nm(3), qrot_sum
@@ -242,13 +245,18 @@ CONTAINS
       l = nlmchi(istart)%l
       iend = istart + num_spin*(2*l + 1) - 1
 
+      IF (.NOT. lspinorb) THEN
+        ALLOCATE (proj0_cart(num_spin*(2*l + 1), nbnd))
+        CALL i_atomic_qe_real_to_cart(l, nbnd, num_spin, proj0(istart:iend, :), proj0_cart)
+      END IF
+
       ! Get OAM and SAM
       SELECT CASE (atomic_oam_basis)
       CASE ('cart')
         IF (lspinorb) THEN
           CALL i_atomic_jmj_to_cart(l, nbnd, proj0(istart:iend, :), proj0_tmp(istart:iend, :))
         ELSE
-          proj0_tmp(istart:iend, :) = proj0(istart:iend, :)
+          proj0_tmp(istart:iend, :) = proj0_cart
         END IF
         !
         IF (latomic_delta_lq) THEN
@@ -290,7 +298,7 @@ CONTAINS
         IF (lspinorb) THEN
           CALL i_atomic_jmj_to_mlms(l, nbnd, proj0(istart:iend, :), proj0_tmp(istart:iend, :))
         ELSE
-          CALL i_atomic_cart_to_mlms(l, nbnd, num_spin, proj0(istart:iend, :), proj0_tmp(istart:iend, :))
+          CALL i_atomic_cart_to_mlms(l, nbnd, num_spin, proj0_cart, proj0_tmp(istart:iend, :))
         END IF
         !
         IF (latomic_delta_lq) THEN
@@ -330,6 +338,7 @@ CONTAINS
       CASE DEFAULT
         CALL errore('i_atomic_calc', 'Unknown atomic_oam_basis', 1)
       END SELECT
+      IF (ALLOCATED(proj0_cart)) DEALLOCATE (proj0_cart)
       istart = iend + 1
     END DO
 

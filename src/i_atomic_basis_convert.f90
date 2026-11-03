@@ -156,6 +156,37 @@ SUBROUTINE i_atomic_jmj_to_cart(l_in, nbnd, proj0_jmj, proj0_cart)
   DEALLOCATE (proj0_mlms)
 END SUBROUTINE i_atomic_jmj_to_cart
 
+! Convert QE real-harmonic projections to standard Cartesian projections.
+!
+! QE ylmr2 includes the Condon-Shortley phase (-1)^m.
+! The transformation is
+!
+!   c_cart(l,m) = (-1)^m * c_QE(l,m)
+SUBROUTINE i_atomic_qe_real_to_cart(l_in, nbnd, nspin, proj0_qe, proj0_cart)
+  USE kinds, ONLY: DP
+  IMPLICIT NONE
+  INTEGER, INTENT(IN)::l_in, nbnd, nspin
+  COMPLEX(DP), INTENT(IN)::proj0_qe(nspin*(2*l_in + 1), nbnd)
+  COMPLEX(DP), INTENT(OUT)::proj0_cart(nspin*(2*l_in + 1), nbnd)
+  INTEGER::ispin, is0, m, icart, norb
+  CALL start_clock('i_atomic_basis_convert')
+  IF (l_in < 0) THEN
+    CALL errore('i_atomic_qe_real_to_cart', 'Invalid l value', ABS(l_in))
+  END IF
+
+  norb = 2*l_in + 1
+  proj0_cart = proj0_qe
+  DO ispin = 1, nspin
+    is0 = (ispin - 1)*norb
+    ! Since (-1)^m = +1 for even m, only odd-m components need a sign change.
+    DO m = 1, l_in, 2
+      icart = is0 + 2*m
+      proj0_cart(icart:icart + 1, :) = -proj0_qe(icart:icart + 1, :)
+    END DO
+  END DO
+  CALL stop_clock('i_atomic_basis_convert')
+END SUBROUTINE i_atomic_qe_real_to_cart
+
 SUBROUTINE i_atomic_cart_to_mlms(l_in, nbnd, nspin, &
                                  proj0_cart, proj0_mlms)
   USE kinds, ONLY: DP
