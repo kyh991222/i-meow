@@ -410,6 +410,7 @@ CONTAINS
     IF (latomic_oam_nk) THEN
       CALL mp_sum(OAM_nk, inter_pool_comm)
       CALL mp_sum(SAM_nk, inter_pool_comm)
+      IF (lspinorb) CALL mp_sum(JAM_nk, inter_pool_comm)
       CALL i_write_atomic_angular(am_unit(1), OAM_nk)
       CALL i_write_atomic_angular(am_unit(2), SAM_nk)
       IF (lspinorb) THEN
