@@ -25,9 +25,10 @@ MODULE i_atomic
   COMPLEX(DP), ALLOCATABLE :: wfcatom(:, :, :)
   COMPLEX(DP), ALLOCATABLE::proj0(:, :)
   INTEGER, ALLOCATABLE::unit(:)
-  INTEGER::am_unit(6)
+  INTEGER::am_unit(8)
   REAL(DP), ALLOCATABLE::OAM_nk(:, :, :), SAM_nk(:, :, :), JAM_nk(:, :, :)
   REAL(DP), ALLOCATABLE::OAM_site(:, :)
+  REAL(DP), ALLOCATABLE::OAM_nk_site(:, :, :, :), SAM_nk_site(:, :, :, :)
   REAL(DP), ALLOCATABLE::delta_LQ_z(:, :)
   REAL(DP)::OAM_tot(3), SAM_tot(3), JAM_tot(3)
   ! TYPE(wfc_label), ALLOCATABLE::nlmchi_mlms(:)
@@ -120,6 +121,15 @@ CONTAINS
       WRITE (am_unit(6), 1528)
       ALLOCATE (OAM_site(3, nat))
       OAM_site = 0.0_DP
+      am_unit(7) = find_free_unit()
+      OPEN (am_unit(7), file='atomic_oam_nk_site.dat')
+      WRITE (am_unit(7), 1529)
+      am_unit(8) = find_free_unit()
+      OPEN (am_unit(8), file='atomic_spin_nk_site.dat')
+      WRITE (am_unit(8), 1530)
+      ALLOCATE (OAM_nk_site(3, nat, nbnd, nkstot), SAM_nk_site(3, nat, nbnd, nkstot))
+      OAM_nk_site = 0.0_DP
+      SAM_nk_site = 0.0_DP
     END IF
     IF (latomic_delta_lq) THEN
       am_unit(5) = find_free_unit()
@@ -163,6 +173,8 @@ CONTAINS
 1526 FORMAT("# (idx,) ik, ibnd, AM_x, AM_y, AM_z [hbar]")
 1527 FORMAT("# q_h=2*pi/c: (idx,) ik, ibnd, delta_LQrot_z")
 1528 FORMAT("# (idx,) iatom, OAM_x, OAM_y, OAM_z, OAM_r [hbar], OAM_theta, OAM_phi [deg]")
+1529 FORMAT("# (idx,) ik, ibnd, iatom, OAM_x, OAM_y, OAM_z, OAM_r [hbar], OAM_theta, OAM_phi [deg]")
+1530 FORMAT("# (idx,) ik, ibnd, iatom, Spin_x, Spin_y, Spin_z, Spin_r [hbar], Spin_theta, Spin_phi [deg]")
   END SUBROUTINE i_atomic_init
 
   !> for each k
@@ -261,8 +273,11 @@ CONTAINS
             CALL compute_JAM_bnd(proj0(istart:iend, ibnd), JAM_bnd)
             IF (latomic_oam_nk) JAM_nk(:, ibnd, ikstot) = JAM_nk(:, ibnd, ikstot) + JAM_bnd
           END IF
-          IF (latomic_oam_site) &
+          IF (latomic_oam_site) THEN
             OAM_site(:, na) = OAM_site(:, na) + wg(ibnd, ik)*OAM_bnd
+            OAM_nk_site(:, na, ibnd, ikstot) = OAM_nk_site(:, na, ibnd, ikstot) + OAM_bnd
+            SAM_nk_site(:, na, ibnd, ikstot) = SAM_nk_site(:, na, ibnd, ikstot) + SAM_bnd
+          END IF
           IF (latomic_oam_tot) THEN
             OAM_tot = OAM_tot + wg(ibnd, ik)*OAM_bnd
             SAM_tot = SAM_tot + wg(ibnd, ik)*SAM_bnd
@@ -300,8 +315,11 @@ CONTAINS
             CALL compute_JAM_bnd(proj0(istart:iend, ibnd), JAM_bnd)
             IF (latomic_oam_nk) JAM_nk(:, ibnd, ikstot) = JAM_nk(:, ibnd, ikstot) + JAM_bnd
           END IF
-          IF (latomic_oam_site) &
+          IF (latomic_oam_site) THEN
             OAM_site(:, na) = OAM_site(:, na) + wg(ibnd, ik)*OAM_bnd
+            OAM_nk_site(:, na, ibnd, ikstot) = OAM_nk_site(:, na, ibnd, ikstot) + OAM_bnd
+            SAM_nk_site(:, na, ibnd, ikstot) = SAM_nk_site(:, na, ibnd, ikstot) + SAM_bnd
+          END IF
           IF (latomic_oam_tot) THEN
             OAM_tot = OAM_tot + wg(ibnd, ik)*OAM_bnd
             SAM_tot = SAM_tot + wg(ibnd, ik)*SAM_bnd
@@ -406,8 +424,14 @@ CONTAINS
 
     IF (latomic_oam_site) THEN
       CALL mp_sum(OAM_site, inter_pool_comm)
+      CALL mp_sum(OAM_nk_site, inter_pool_comm)
+      CALL mp_sum(SAM_nk_site, inter_pool_comm)
       CALL i_write_atomic_oam_site(am_unit(6), OAM_site)
+      CALL i_write_atomic_am_nk_site(am_unit(7), OAM_nk_site)
+      CALL i_write_atomic_am_nk_site(am_unit(8), SAM_nk_site)
       OAM_site = 0.0_DP
+      OAM_nk_site = 0.0_DP
+      SAM_nk_site = 0.0_DP
     END IF
 
     IF (latomic_delta_lq) THEN
@@ -503,6 +527,43 @@ CONTAINS
         END IF
       END DO
     END SUBROUTINE i_write_atomic_oam_site
+    !
+    SUBROUTINE i_write_atomic_am_nk_site(io_unit, am)
+      USE io_files, ONLY: ionode
+      USE ions_base, ONLY: nat
+      INTEGER, INTENT(in)::io_unit
+      REAL(DP), INTENT(in)::am(3, nat, nbnd, nkstot)
+      INTEGER::na, ibnd, ikstot
+      REAL(DP)::am_r, am_theta, am_phi
+      IF (.NOT. ionode) RETURN
+      DO ikstot = 1, nkstot
+        DO ibnd = 1, nbnd
+          DO na = 1, nat
+            CALL cart_to_spherical(am(:, na, ibnd, ikstot), am_r, am_theta, am_phi)
+            IF (idx >= 0) THEN
+              WRITE (io_unit, '(4I7,4ES14.5E3,2F9.2)') &
+                idx, ikstot, ibnd, na, am(:, na, ibnd, ikstot), am_r, am_theta, am_phi
+            ELSE
+              WRITE (io_unit, '(3I7,4ES14.5E3,2F9.2)') &
+                ikstot, ibnd, na, am(:, na, ibnd, ikstot), am_r, am_theta, am_phi
+            END IF
+          END DO
+        END DO
+      END DO
+    END SUBROUTINE i_write_atomic_am_nk_site
+    !
+    SUBROUTINE cart_to_spherical(vec, r, theta, phi)
+      REAL(DP), INTENT(in)::vec(3)
+      REAL(DP), INTENT(out)::r, theta, phi
+      r = SQRT(SUM(vec**2))
+      IF (r > TINY(1.0_DP)) THEN
+        theta = ACOS(MAX(-1.0_DP, MIN(1.0_DP, vec(3)/r)))*180.0_DP/ACOS(-1.0_DP)
+        phi = ATAN2(vec(2), vec(1))*180.0_DP/ACOS(-1.0_DP)
+      ELSE
+        theta = 0.0_DP
+        phi = 0.0_DP
+      END IF
+    END SUBROUTINE cart_to_spherical
   END SUBROUTINE i_atomic_write
 
   SUBROUTINE i_atomic_end()
@@ -522,7 +583,9 @@ CONTAINS
     END IF
     IF (latomic_oam_site) THEN
       CLOSE (am_unit(6))
-      DEALLOCATE (OAM_site)
+      CLOSE (am_unit(7))
+      CLOSE (am_unit(8))
+      DEALLOCATE (OAM_site, OAM_nk_site, SAM_nk_site)
     END IF
     IF (latomic_delta_lq) THEN
       CLOSE (am_unit(5))
