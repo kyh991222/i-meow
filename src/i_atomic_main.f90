@@ -24,6 +24,10 @@ MODULE i_atomic
   CHARACTER(len=4)::atomic_oam_basis = 'cart'
   !< 'cart' or 'mlms'
 
+  LOGICAL::atomic_lc_enabled = .FALSE.
+  INTEGER::atomic_lc_nin = 0, atomic_lc_nout = 0
+  COMPLEX(DP), ALLOCATABLE::atomic_lc_coeff(:, :)
+
   COMPLEX(DP), ALLOCATABLE :: wfcatom(:, :, :)
   COMPLEX(DP), ALLOCATABLE::proj0(:, :)
   INTEGER, ALLOCATABLE::unit(:)
@@ -40,6 +44,22 @@ MODULE i_atomic
   REAL(DP)::OAM_tot(3), SAM_tot(3), JAM_tot(3)
   ! TYPE(wfc_label), ALLOCATABLE::nlmchi_mlms(:)
 CONTAINS
+  SUBROUTINE i_atomic_set_orbital_lc(coefficients)
+    COMPLEX(DP), INTENT(IN)::coefficients(:, :)
+    INTEGER::irow
+    REAL(DP)::norm
+
+    atomic_lc_nin = SIZE(coefficients, 1)
+    atomic_lc_nout = SIZE(coefficients, 2)
+    IF (ALLOCATED(atomic_lc_coeff)) DEALLOCATE (atomic_lc_coeff)
+    ALLOCATE (atomic_lc_coeff(atomic_lc_nout, atomic_lc_nin))
+    DO irow = 1, atomic_lc_nout
+      norm = SQRT(SUM(ABS(coefficients(:, irow))**2))
+      atomic_lc_coeff(irow, :) = coefficients(:, irow)/norm
+    END DO
+    atomic_lc_enabled = .TRUE.
+  END SUBROUTINE i_atomic_set_orbital_lc
+
   SUBROUTINE i_atomic_print_clock()
     USE io_global, ONLY: stdout
     WRITE (stdout, '(/5x,"Called by i_atomic:")')
@@ -64,6 +84,19 @@ CONTAINS
     CHARACTER(len=2)::els
     INTEGER, EXTERNAL::find_free_unit
     CALL mp_bcast(lwrite_atomic, ionode_id, intra_image_comm)
+    CALL mp_bcast(atomic_lc_enabled, ionode_id, intra_image_comm)
+    IF (atomic_lc_enabled) THEN
+      CALL mp_bcast(atomic_lc_nin, ionode_id, intra_image_comm)
+      CALL mp_bcast(atomic_lc_nout, ionode_id, intra_image_comm)
+      IF (.NOT. ALLOCATED(atomic_lc_coeff)) THEN
+        ALLOCATE (atomic_lc_coeff(atomic_lc_nout, atomic_lc_nin))
+      END IF
+      CALL mp_bcast(atomic_lc_coeff, ionode_id, intra_image_comm)
+      lwrite_atomic = .TRUE.
+      WRITE (stdout, '(5X,A,I0,A,I0,A)') '- custom atomic orbitals: ', &
+        atomic_lc_nout, ' normalized combinations of ', atomic_lc_nin, &
+        ' QE atomic orbitals'
+    END IF
     CALL mp_bcast(latomic_oam_nk, ionode_id, intra_image_comm)
     CALL mp_bcast(latomic_rxp_nk, ionode_id, intra_image_comm)
     CALL mp_bcast(latomic_oam_site, ionode_id, intra_image_comm)
@@ -87,6 +120,10 @@ CONTAINS
     CALL start_clock('e_atomic')
 
     CALL e_atomic_init
+    IF (atomic_lc_enabled) THEN
+      DEALLOCATE (proj)
+      ALLOCATE (proj(atomic_lc_nout, nbnd, nkstot))
+    END IF
     ALLOCATE (wfcatom(npwx*npol, natomwfc, nks))
     DO ik = 1, nks
       CALL e_atomic_calc(ik, wfcatom(:, :, ik))
@@ -96,6 +133,7 @@ CONTAINS
 
     ! check nlmchi
     istart = 1
+    IF (lspinorb) THEN
     DO WHILE (istart <= natomwfc)
       na = nlmchi(istart)%na
       l = nlmchi(istart)%l
@@ -122,6 +160,7 @@ CONTAINS
 
       istart = iend + 1
     END DO
+    END IF
 
     ALLOCATE (proj0(natomwfc, nbnd))
 
@@ -236,7 +275,11 @@ CONTAINS
     ! END IF
 
     IF (lwrite_atomic) THEN
-      proj(:, :, ik) = ABS(proj0(:, :))**2
+      IF (atomic_lc_enabled) THEN
+        proj(:, :, ik) = ABS(MATMUL(CONJG(atomic_lc_coeff), proj0))**2
+      ELSE
+        proj(:, :, ik) = ABS(proj0(:, :))**2
+      END IF
     END IF
 
     IF (latomic_rxp_nk) CALL i_atomic_rxp_calc(ik, evc)
@@ -584,7 +627,7 @@ CONTAINS
       END DO
     END DO
     rxp_prj_offdiag_nk(:, :, ikstot) = rxp_prj_cross_nk(:, :, ikstot) &
-                                        - rxp_prj_diag_nk(:, :, ikstot)
+                                       - rxp_prj_diag_nk(:, :, ikstot)
     WRITE (stdout, '(5X,A,I0,A,I0)') &
       'Atomic rxp completed: local k = ', ik, ', global k = ', ikstot
     FLUSH (stdout)
@@ -610,7 +653,7 @@ CONTAINS
     INTEGER, INTENT(in)::idx
     IF (.NOT. latom_orbital) RETURN
     IF (lwrite_atomic) THEN
-      CALL poolrecover(proj, nbnd*natomwfc, nkstot, nks)
+      CALL poolrecover(proj, nbnd*SIZE(proj, 1), nkstot, nks)
       CALL i_write_atomic_do(idx)
     END IF
 
@@ -854,6 +897,7 @@ CONTAINS
                   rxp_rc_operator_nk, rxp_rc_alpha_diag_nk, rxp_prj_cross_nk, rxp_prj_diag_nk, &
                   rxp_prj_offdiag_nk)
     END IF
+    IF (ALLOCATED(atomic_lc_coeff)) DEALLOCATE (atomic_lc_coeff)
   END SUBROUTINE i_atomic_end
 
   ! ================================================== !
@@ -868,6 +912,10 @@ CONTAINS
     CHARACTER(len=33) :: filextension
     CHARACTER(len=1)  :: l_label(0:3) = (/'s', 'p', 'd', 'f'/)
     INTEGER::c_tab
+    IF (atomic_lc_enabled) THEN
+      WRITE (fileout, '("orbital.lc#",I0)') nwfc
+      RETURN
+    END IF
     filextension = '.atm#'
     c_tab = 6
     IF (nlmchi(nwfc)%na < 10) THEN
