@@ -290,7 +290,7 @@ CONTAINS
 
   !> L = r x p
   !> Apply L operator with r and p operators
-  SUBROUTINE i_rxp_mat(rxp_mat)
+  SUBROUTINE i_rxp_mat(rxp_mat, psi_in)
     USE kinds, ONLY: DP
     USE mp, ONLY: mp_sum
     USE mp_global, ONLY: intra_bgrp_comm
@@ -305,6 +305,7 @@ CONTAINS
     USE i_ppsi, ONLY: i_compute_ppsi
     IMPLICIT NONE
     COMPLEX(DP), INTENT(OUT)::rxp_mat(nbnd, nbnd, 3)
+    COMPLEX(DP), INTENT(IN), OPTIONAL::psi_in(npwx*npol, nbnd)
     INTEGER::iir, i0, j0, k0
     LOGICAL::offrange
     INTEGER::ibnd, ipol, jpol, kpol
@@ -313,10 +314,12 @@ CONTAINS
     COMPLEX(DP)::p_psi_r(dffts%nnr, 3, npol)
     COMPLEX(DP)::rxp_psi_r(dffts%nnr, 3, npol)
     COMPLEX(DP)::rxp_psi_G(npwx*npol, nbnd, 3)
+    COMPLEX(DP)::psi(npwx*npol, nbnd)
     !
     ! compute pos_s (r in Cartesian)
     CALL ions_cofmass(tau, amass, nat, ityp, cdmi)
     pos_s = 0.0_DP
+    ! cdmi = 0.0_DP
     DO iir = 1, dffts%nnr
       CALL fft_index_to_3d(iir, dffts, i0, j0, k0, offrange)
       IF (offrange) CYCLE
@@ -327,9 +330,15 @@ CONTAINS
                             - cdmi(kpol))*alat !< center of mass
       END DO
     END DO
+    IF (PRESENT(psi_in)) THEN
+      psi = psi_in
+    ELSE
+      psi = evc
+    END IF
+
     ! p_psi
     DO kpol = 1, 3
-      CALL i_compute_ppsi(evc, p_psi(:, :, kpol), kpol)
+      CALL i_compute_ppsi(psi, p_psi(:, :, kpol), kpol)
     END DO
 
     DO ibnd = 1, nbnd
@@ -366,7 +375,9 @@ CONTAINS
       END DO
     END DO
     rxp_mat = (0.0_DP, 0.0_DP)
-    CALL i_observ_G_pol(rxp_psi_G, rxp_mat)
+    DO kpol = 1, 3
+      CALL i_observ_G(psi, rxp_psi_G(:, :, kpol), rxp_mat(:, :, kpol))
+    END DO
     CALL mp_sum(rxp_mat, intra_bgrp_comm)
   END SUBROUTINE i_rxp_mat
 END MODULE i_angular

@@ -13,6 +13,8 @@ MODULE i_atomic
   !< write atomic orbital coefficients
   LOGICAL::latomic_oam_nk = .FALSE.
   !< write atomic orbital angular momentum and spin angular momentum for each k-point
+  LOGICAL::latomic_rxp_nk = .FALSE.
+  !< write five real-space OAM decompositions for each band and k-point
   LOGICAL::latomic_oam_site = .FALSE.
   !< write occupied atomic orbital angular momentum resolved by atomic site
   LOGICAL::latomic_delta_lq = .FALSE.
@@ -25,11 +27,16 @@ MODULE i_atomic
   COMPLEX(DP), ALLOCATABLE :: wfcatom(:, :, :)
   COMPLEX(DP), ALLOCATABLE::proj0(:, :)
   INTEGER, ALLOCATABLE::unit(:)
-  INTEGER::am_unit(8)
+  INTEGER::am_unit(16)
   REAL(DP), ALLOCATABLE::OAM_nk(:, :, :), SAM_nk(:, :, :), JAM_nk(:, :, :)
   REAL(DP), ALLOCATABLE::OAM_site(:, :)
   REAL(DP), ALLOCATABLE::OAM_nk_site(:, :, :, :), SAM_nk_site(:, :, :, :)
   REAL(DP), ALLOCATABLE::delta_LQ_z(:, :)
+  REAL(DP), ALLOCATABLE::rxp_nk(:, :, :), rxp_intrinsic_nk(:, :, :), &
+                          rxp_rc_nk(:, :, :), rxp_rc_operator_nk(:, :, :), &
+                          rxp_rc_alpha_diag_nk(:, :, :), &
+                          rxp_prj_cross_nk(:, :, :), &
+                          rxp_prj_diag_nk(:, :, :), rxp_prj_offdiag_nk(:, :, :)
   REAL(DP)::OAM_tot(3), SAM_tot(3), JAM_tot(3)
   ! TYPE(wfc_label), ALLOCATABLE::nlmchi_mlms(:)
 CONTAINS
@@ -40,6 +47,7 @@ CONTAINS
     CALL print_clock('i_atomic_calc')
     CALL print_clock('i_atomic_basis_convert')
     CALL print_clock('i_atomic_angular')
+    CALL print_clock('i_atomic_rxp')
   END SUBROUTINE i_atomic_print_clock
 
   SUBROUTINE i_atomic_init()
@@ -57,6 +65,7 @@ CONTAINS
     INTEGER, EXTERNAL::find_free_unit
     CALL mp_bcast(lwrite_atomic, ionode_id, intra_image_comm)
     CALL mp_bcast(latomic_oam_nk, ionode_id, intra_image_comm)
+    CALL mp_bcast(latomic_rxp_nk, ionode_id, intra_image_comm)
     CALL mp_bcast(latomic_oam_site, ionode_id, intra_image_comm)
     CALL mp_bcast(latomic_delta_lq, ionode_id, intra_image_comm)
     CALL mp_bcast(latomic_oam_tot, ionode_id, intra_image_comm)
@@ -64,7 +73,7 @@ CONTAINS
 
     IF (latomic_oam_nk) latomic_oam_tot = .TRUE.
     latom_orbital = lwrite_atomic .OR. latomic_oam_tot .OR. &
-                    latomic_oam_site .OR. latomic_delta_lq
+                    latomic_oam_site .OR. latomic_delta_lq .OR. latomic_rxp_nk
     IF (.NOT. latom_orbital) RETURN
 
     WRITE (stdout, "(5X,A)") "Atomic-projected Angular Momentum"
@@ -132,6 +141,9 @@ CONTAINS
       ALLOCATE (OAM_nk_site(3, nat, nbnd, nkstot), SAM_nk_site(3, nat, nbnd, nkstot))
       OAM_nk_site = 0.0_DP
       SAM_nk_site = 0.0_DP
+    END IF
+    IF (latomic_rxp_nk) THEN
+      CALL i_atomic_rxp_init()
     END IF
     IF (latomic_delta_lq) THEN
       am_unit(5) = find_free_unit()
@@ -226,6 +238,8 @@ CONTAINS
     IF (lwrite_atomic) THEN
       proj(:, :, ik) = ABS(proj0(:, :))**2
     END IF
+
+    IF (latomic_rxp_nk) CALL i_atomic_rxp_calc(ik, evc)
 
     IF (.NOT. (latomic_oam_tot .OR. latomic_oam_site .OR. &
                latomic_delta_lq)) GOTO 5125
@@ -395,6 +409,200 @@ CONTAINS
   END SUBROUTINE i_atomic_calc
 
   !> for each idx
+  SUBROUTINE i_atomic_rxp_init()
+    USE io_global, ONLY: stdout, ionode
+    INTEGER, EXTERNAL::find_free_unit
+    INTEGER::n_rxp_calls
+    n_rxp_calls = 2 + nat
+    WRITE (stdout, '(5X,A,I0,A,I0,A)') "Atomic rxp: ", n_rxp_calls, &
+      " operator evaluations per local k-point (previously ", &
+      2 + nat + natomwfc, ")"
+    ALLOCATE (rxp_nk(3, nbnd, nkstot), rxp_intrinsic_nk(3, nbnd, nkstot), &
+              rxp_rc_nk(3, nbnd, nkstot), rxp_rc_operator_nk(3, nbnd, nkstot), &
+              rxp_rc_alpha_diag_nk(3, nbnd, nkstot), &
+              rxp_prj_cross_nk(3, nbnd, nkstot), &
+              rxp_prj_diag_nk(3, nbnd, nkstot), rxp_prj_offdiag_nk(3, nbnd, nkstot))
+    rxp_nk = 0.0_DP
+    rxp_intrinsic_nk = 0.0_DP
+    rxp_rc_nk = 0.0_DP
+    rxp_rc_operator_nk = 0.0_DP
+    rxp_rc_alpha_diag_nk = 0.0_DP
+    rxp_prj_cross_nk = 0.0_DP
+    rxp_prj_diag_nk = 0.0_DP
+    rxp_prj_offdiag_nk = 0.0_DP
+
+    am_unit(9:16) = -1
+    IF (ionode) THEN
+      am_unit(9) = find_free_unit()
+      OPEN (am_unit(9), file='atomic_rxp.dat')
+      WRITE (am_unit(9), '("# (idx,) ik, ibnd, AM_x, AM_y, AM_z [hbar]")')
+      am_unit(10) = find_free_unit()
+      OPEN (am_unit(10), file='atomic_rxp_intrinsic.dat')
+      WRITE (am_unit(10), '("# (idx,) ik, ibnd, AM_x, AM_y, AM_z [hbar]")')
+      am_unit(11) = find_free_unit()
+      OPEN (am_unit(11), file='atomic_rxp_rc.dat')
+      WRITE (am_unit(11), '("# (idx,) ik, ibnd, AM_x, AM_y, AM_z [hbar]")')
+      am_unit(12) = find_free_unit()
+      OPEN (am_unit(12), file='atomic_rxp_projection_cross.dat')
+      WRITE (am_unit(12), '("# (idx,) ik, ibnd, AM_x, AM_y, AM_z [hbar]")')
+      am_unit(13) = find_free_unit()
+      OPEN (am_unit(13), file='atomic_rxp_projection_diag.dat')
+      WRITE (am_unit(13), '("# (idx,) ik, ibnd, AM_x, AM_y, AM_z [hbar]")')
+      am_unit(14) = find_free_unit()
+      OPEN (am_unit(14), file='atomic_rxp_projection_offdiag.dat')
+      WRITE (am_unit(14), '("# (idx,) ik, ibnd, AM_x, AM_y, AM_z [hbar]")')
+      am_unit(15) = find_free_unit()
+      OPEN (am_unit(15), file='atomic_rxp_rc_operator.dat')
+      WRITE (am_unit(15), '("# (idx,) ik, ibnd, AM_x, AM_y, AM_z [hbar]")')
+      am_unit(16) = find_free_unit()
+      OPEN (am_unit(16), file='atomic_rxp_rc_alpha_diag.dat')
+      WRITE (am_unit(16), '("# (idx,) ik, ibnd, AM_x, AM_y, AM_z [hbar]")')
+    END IF
+  END SUBROUTINE i_atomic_rxp_init
+
+  SUBROUTINE i_atomic_rxp_calc(ik, evc_in)
+    USE mp, ONLY: mp_sum
+    USE mp_global, ONLY: intra_bgrp_comm
+    USE io_global, ONLY: stdout
+    USE ions_base, ONLY: tau, amass, ityp, cdmi, ions_cofmass
+    USE cell_base, ONLY: alat
+    USE noncollin_module, ONLY: npol
+    USE wvfct, ONLY: npwx
+    USE projections, ONLY: nlmchi
+    USE i_angular, ONLY: i_rxp_mat
+    USE i_ppsi, ONLY: i_compute_ppsi
+    INTEGER, INTENT(IN)::ik
+    COMPLEX(DP), INTENT(IN)::evc_in(npwx*npol, nbnd)
+    INTEGER::ibnd, iwfc, na, ipol, jpol, kpol, ikstot
+    INTEGER, EXTERNAL::global_kpoint_index
+    REAL(DP)::rc(3)
+    COMPLEX(DP)::rxp_mat(nbnd, nbnd, 3)
+    COMPLEX(DP)::psi_prj(npwx*npol, nbnd), psi_alpha(npwx*npol, nbnd)
+    COMPLEX(DP)::p_psi(npwx*npol, nbnd), rcxp_psi(npwx*npol, nbnd)
+    COMPLEX(DP)::p_diag(nbnd, 3), p_alpha_diag(nbnd, 3), rcxp_diag(nbnd, 3)
+
+    CALL start_clock('i_atomic_rxp')
+    ikstot = global_kpoint_index(nkstot, ik)
+    CALL ions_cofmass(tau, amass, nat, ityp, cdmi)
+
+    ! 1. Direct expectation value from the unprojected wavefunction.
+    CALL i_rxp_mat(rxp_mat, evc_in)
+    CALL store_rxp_diag(rxp_mat, rxp_nk(:, :, ikstot))
+
+    ! 3a. P L P, including all cross terms between atomic projections.
+    psi_prj = MATMUL(wfcatom(:, :, ik), proj0)
+    CALL i_rxp_mat(rxp_mat, psi_prj)
+    CALL store_rxp_diag(rxp_mat, rxp_prj_cross_nk(:, :, ikstot))
+
+    ! Atomic-block diagonal: sum_A <P_A psi|L|P_A psi>.
+    ! This includes all mu,nu cross terms within the same atom, but excludes A != B.
+    ! The atom-resolved rxp evaluation below is reused for the intrinsic + rc split.
+
+    ! 2. Sum atoms after projection, separating (r-r_c) x p and r_c x p.
+    DO na = 1, nat
+      psi_prj = (0.0_DP, 0.0_DP)
+      DO iwfc = 1, natomwfc
+        IF (nlmchi(iwfc)%na /= na) CYCLE
+        DO ibnd = 1, nbnd
+          psi_prj(:, ibnd) = psi_prj(:, ibnd) &
+                             + wfcatom(:, iwfc, ik)*proj0(iwfc, ibnd)
+        END DO
+      END DO
+
+      ! 3b. Atomic-block diagonal: sum_A <P_A psi|L|P_A psi>.
+      CALL i_rxp_mat(rxp_mat, psi_prj)
+      DO ibnd = 1, nbnd
+        DO kpol = 1, 3
+          rxp_prj_diag_nk(kpol, ibnd, ikstot) = &
+            rxp_prj_diag_nk(kpol, ibnd, ikstot) &
+            + REAL(rxp_mat(ibnd, ibnd, kpol), DP)
+        END DO
+      END DO
+
+      p_diag = (0.0_DP, 0.0_DP)
+      DO kpol = 1, 3
+        CALL i_compute_ppsi(psi_prj, p_psi, kpol)
+        CALL i_observ_G_diag(psi_prj, p_psi, p_diag(:, kpol))
+      END DO
+      CALL mp_sum(p_diag, intra_bgrp_comm)
+
+      rc = (tau(:, na) - cdmi(:))*alat
+
+      ! Orbital diagonal within atom A: sum_alpha <P_Aalpha psi|p|P_Aalpha psi>.
+      DO iwfc = 1, natomwfc
+        IF (nlmchi(iwfc)%na /= na) CYCLE
+        DO ibnd = 1, nbnd
+          psi_alpha(:, ibnd) = wfcatom(:, iwfc, ik)*proj0(iwfc, ibnd)
+        END DO
+        p_alpha_diag = (0.0_DP, 0.0_DP)
+        DO kpol = 1, 3
+          CALL i_compute_ppsi(psi_alpha, p_psi, kpol)
+          CALL i_observ_G_diag(psi_alpha, p_psi, p_alpha_diag(:, kpol))
+        END DO
+        CALL mp_sum(p_alpha_diag, intra_bgrp_comm)
+        DO kpol = 1, 3
+          ipol = MOD(kpol, 3) + 1
+          jpol = MOD(kpol + 1, 3) + 1
+          DO ibnd = 1, nbnd
+            rxp_rc_alpha_diag_nk(kpol, ibnd, ikstot) = &
+              rxp_rc_alpha_diag_nk(kpol, ibnd, ikstot) &
+              + REAL(rc(ipol)*p_alpha_diag(ibnd, jpol) &
+                     - rc(jpol)*p_alpha_diag(ibnd, ipol), DP)
+          END DO
+        END DO
+      END DO
+
+      ! Explicit operator form: <P_A psi|r_A x p|P_A psi>.
+      rcxp_diag = (0.0_DP, 0.0_DP)
+      DO kpol = 1, 3
+        ipol = MOD(kpol, 3) + 1
+        jpol = MOD(kpol + 1, 3) + 1
+        CALL i_compute_ppsi(psi_prj, p_psi, jpol)
+        rcxp_psi = rc(ipol)*p_psi
+        CALL i_compute_ppsi(psi_prj, p_psi, ipol)
+        rcxp_psi = rcxp_psi - rc(jpol)*p_psi
+        CALL i_observ_G_diag(psi_prj, rcxp_psi, rcxp_diag(:, kpol))
+      END DO
+      CALL mp_sum(rcxp_diag, intra_bgrp_comm)
+      DO kpol = 1, 3
+        ipol = MOD(kpol, 3) + 1
+        jpol = MOD(kpol + 1, 3) + 1
+        DO ibnd = 1, nbnd
+          rxp_rc_nk(kpol, ibnd, ikstot) = &
+            rxp_rc_nk(kpol, ibnd, ikstot) &
+            + REAL(rc(ipol)*p_diag(ibnd, jpol) &
+                   - rc(jpol)*p_diag(ibnd, ipol), DP)
+          rxp_rc_operator_nk(kpol, ibnd, ikstot) = &
+            rxp_rc_operator_nk(kpol, ibnd, ikstot) &
+            + REAL(rcxp_diag(ibnd, kpol), DP)
+          rxp_intrinsic_nk(kpol, ibnd, ikstot) = &
+            rxp_intrinsic_nk(kpol, ibnd, ikstot) &
+            + REAL(rxp_mat(ibnd, ibnd, kpol), DP) &
+            - REAL(rc(ipol)*p_diag(ibnd, jpol) &
+                   - rc(jpol)*p_diag(ibnd, ipol), DP)
+        END DO
+      END DO
+    END DO
+    rxp_prj_offdiag_nk(:, :, ikstot) = rxp_prj_cross_nk(:, :, ikstot) &
+                                        - rxp_prj_diag_nk(:, :, ikstot)
+    WRITE (stdout, '(5X,A,I0,A,I0)') &
+      'Atomic rxp completed: local k = ', ik, ', global k = ', ikstot
+    FLUSH (stdout)
+    CALL stop_clock('i_atomic_rxp')
+  CONTAINS
+    SUBROUTINE store_rxp_diag(mat, val)
+      COMPLEX(DP), INTENT(IN)::mat(nbnd, nbnd, 3)
+      REAL(DP), INTENT(OUT)::val(3, nbnd)
+      INTEGER::ibnd, kpol
+      DO ibnd = 1, nbnd
+        DO kpol = 1, 3
+          val(kpol, ibnd) = REAL(mat(ibnd, ibnd, kpol), DP)
+        END DO
+      END DO
+    END SUBROUTINE store_rxp_diag
+
+  END SUBROUTINE i_atomic_rxp_calc
+
   SUBROUTINE i_atomic_write(idx)
     USE mp, ONLY: mp_sum
     USE mp_pools, ONLY: intra_pool_comm, inter_pool_comm
@@ -442,6 +650,35 @@ CONTAINS
       OAM_site = 0.0_DP
       OAM_nk_site = 0.0_DP
       SAM_nk_site = 0.0_DP
+    END IF
+
+    IF (latomic_rxp_nk) THEN
+      CALL mp_sum(rxp_nk, inter_pool_comm)
+      CALL mp_sum(rxp_intrinsic_nk, inter_pool_comm)
+      CALL mp_sum(rxp_rc_nk, inter_pool_comm)
+      CALL mp_sum(rxp_rc_operator_nk, inter_pool_comm)
+      CALL mp_sum(rxp_rc_alpha_diag_nk, inter_pool_comm)
+      CALL mp_sum(rxp_prj_cross_nk, inter_pool_comm)
+      CALL mp_sum(rxp_prj_diag_nk, inter_pool_comm)
+      CALL mp_sum(rxp_prj_offdiag_nk, inter_pool_comm)
+      CALL i_write_atomic_angular(am_unit(9), rxp_nk)
+      CALL i_write_atomic_angular(am_unit(10), rxp_intrinsic_nk)
+      CALL i_write_atomic_angular(am_unit(11), rxp_rc_nk)
+      CALL i_write_atomic_angular(am_unit(12), rxp_prj_cross_nk)
+      CALL i_write_atomic_angular(am_unit(13), rxp_prj_diag_nk)
+      CALL i_write_atomic_angular(am_unit(14), rxp_prj_offdiag_nk)
+      CALL i_write_atomic_angular(am_unit(15), rxp_rc_operator_nk)
+      CALL i_write_atomic_angular(am_unit(16), rxp_rc_alpha_diag_nk)
+      IF (idx >= 0) THEN
+        rxp_nk = 0.0_DP
+        rxp_intrinsic_nk = 0.0_DP
+        rxp_rc_nk = 0.0_DP
+        rxp_rc_operator_nk = 0.0_DP
+        rxp_rc_alpha_diag_nk = 0.0_DP
+        rxp_prj_cross_nk = 0.0_DP
+        rxp_prj_diag_nk = 0.0_DP
+        rxp_prj_offdiag_nk = 0.0_DP
+      END IF
     END IF
 
     IF (latomic_delta_lq) THEN
@@ -578,6 +815,7 @@ CONTAINS
 
   SUBROUTINE i_atomic_end()
     USE e_atomic, ONLY: e_atomic_fin
+    USE io_global, ONLY: ionode
     IF (.NOT. latom_orbital) RETURN
     DEALLOCATE (wfcatom)
     DEALLOCATE (proj0)
@@ -600,6 +838,21 @@ CONTAINS
     IF (latomic_delta_lq) THEN
       CLOSE (am_unit(5))
       DEALLOCATE (delta_LQ_z)
+    END IF
+    IF (latomic_rxp_nk) THEN
+      IF (ionode) THEN
+        CLOSE (am_unit(9))
+        CLOSE (am_unit(10))
+        CLOSE (am_unit(11))
+        CLOSE (am_unit(12))
+        CLOSE (am_unit(13))
+        CLOSE (am_unit(14))
+        CLOSE (am_unit(15))
+        CLOSE (am_unit(16))
+      END IF
+      DEALLOCATE (rxp_nk, rxp_intrinsic_nk, rxp_rc_nk, &
+                  rxp_rc_operator_nk, rxp_rc_alpha_diag_nk, rxp_prj_cross_nk, rxp_prj_diag_nk, &
+                  rxp_prj_offdiag_nk)
     END IF
   END SUBROUTINE i_atomic_end
 

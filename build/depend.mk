@@ -21,7 +21,7 @@ e_wvfct.o : e_io_input.o
 i_angular.o : i_ppsi.o i_var.o e_wvfct.o i_const.o 
 i_atomic_angular.o : i_const.o 
 i_atomic_basis_convert.o : i_const.o 
-i_atomic_main.o : i_ppsi.o i_var.o i_const.o e_atomic.o 
+i_atomic_main.o : i_angular.o i_ppsi.o i_var.o i_const.o e_atomic.o 
 i_atomic_nlmchi.o : e_atomic.o 
 i_const.o : 
 i_g2kin.o : i_gauge_vel.o 
