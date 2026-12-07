@@ -15,6 +15,8 @@ MODULE i_atomic
   !< write atomic orbital angular momentum and spin angular momentum for each k-point
   LOGICAL::latomic_rxp_nk = .FALSE.
   !< write five real-space OAM decompositions for each band and k-point
+  LOGICAL::latomic_mod_oam_nk = .FALSE.
+  !< write four directly evaluated modern-OAM projection combinations
   LOGICAL::latomic_oam_site = .FALSE.
   !< write occupied atomic orbital angular momentum resolved by atomic site
   LOGICAL::latomic_delta_lq = .FALSE.
@@ -27,12 +29,13 @@ MODULE i_atomic
   LOGICAL::atomic_lc_enabled = .FALSE.
   INTEGER::atomic_lc_nin = 0, atomic_lc_nout = 0
   INTEGER, ALLOCATABLE::atomic_lc_atom(:)
+  INTEGER, ALLOCATABLE::atomic_lc_alpha(:)
   COMPLEX(DP), ALLOCATABLE::atomic_lc_coeff(:, :)
 
   COMPLEX(DP), ALLOCATABLE :: wfcatom(:, :, :)
   COMPLEX(DP), ALLOCATABLE::proj0(:, :)
   INTEGER, ALLOCATABLE::unit(:)
-  INTEGER::am_unit(15)
+  INTEGER::am_unit(19)
   REAL(DP), ALLOCATABLE::OAM_nk(:, :, :), SAM_nk(:, :, :), JAM_nk(:, :, :)
   REAL(DP), ALLOCATABLE::OAM_site(:, :)
   REAL(DP), ALLOCATABLE::OAM_nk_site(:, :, :, :), SAM_nk_site(:, :, :, :)
@@ -41,22 +44,45 @@ MODULE i_atomic
   ! (component, band, k-point, A relation, alpha relation, position term)
   ! relation: 1 equal, 2 different; position term: 1 rxp, 2 r_Axp
   REAL(DP), ALLOCATABLE::rxp_sector_nk(:, :, :, :, :, :)
+  ! (component, band, k-point, A relation, alpha relation)
+  ! relation: 1 equal, 2 different; the four sectors reconstruct the 3x3 sums.
+  REAL(DP), ALLOCATABLE::mod_oam_nk(:, :, :, :, :)
   REAL(DP)::OAM_tot(3), SAM_tot(3), JAM_tot(3)
   ! TYPE(wfc_label), ALLOCATABLE::nlmchi_mlms(:)
 CONTAINS
-  SUBROUTINE i_atomic_set_orbital_lc(atoms, coefficients)
+  SUBROUTINE i_atomic_set_orbital_lc(atoms, coefficients, alphas)
     INTEGER, INTENT(IN)::atoms(:)
     COMPLEX(DP), INTENT(IN)::coefficients(:, :)
-    INTEGER::irow
+    INTEGER, INTENT(IN), OPTIONAL::alphas(:)
+    INTEGER::irow, jrow
     REAL(DP)::norm
 
     atomic_lc_nin = SIZE(coefficients, 1)
     atomic_lc_nout = SIZE(coefficients, 2)
     IF (ALLOCATED(atomic_lc_atom)) DEALLOCATE (atomic_lc_atom)
+    IF (ALLOCATED(atomic_lc_alpha)) DEALLOCATE (atomic_lc_alpha)
     IF (ALLOCATED(atomic_lc_coeff)) DEALLOCATE (atomic_lc_coeff)
     ALLOCATE (atomic_lc_atom(atomic_lc_nout))
+    ALLOCATE (atomic_lc_alpha(atomic_lc_nout))
     ALLOCATE (atomic_lc_coeff(atomic_lc_nout, atomic_lc_nin))
     atomic_lc_atom = atoms
+    IF (PRESENT(alphas)) THEN
+      IF (SIZE(alphas) /= atomic_lc_nout) &
+        CALL errore('i_atomic_set_orbital_lc', 'invalid alpha-label count', 1)
+      IF (ANY(alphas <= 0)) &
+        CALL errore('i_atomic_set_orbital_lc', 'alpha labels must be positive', 1)
+      atomic_lc_alpha = alphas
+    ELSE
+      ! Backward-compatible fallback. Explicit labels are required to merge
+      ! spinor partners of a custom spatial orbital.
+      DO irow = 1, atomic_lc_nout
+        atomic_lc_alpha(irow) = 1
+        DO jrow = 1, irow - 1
+          IF (atomic_lc_atom(jrow) == atomic_lc_atom(irow)) &
+            atomic_lc_alpha(irow) = atomic_lc_alpha(irow) + 1
+        END DO
+      END DO
+    END IF
     DO irow = 1, atomic_lc_nout
       norm = SQRT(SUM(ABS(coefficients(:, irow))**2))
       atomic_lc_coeff(irow, :) = coefficients(:, irow)/norm
@@ -67,6 +93,7 @@ CONTAINS
   SUBROUTINE i_atomic_print_clock()
     USE io_global, ONLY: stdout
     WRITE (stdout, '(/5x,"Called by i_atomic:")')
+    CALL print_clock('i_atomic_mod_oam')
     CALL print_clock('i_atomic_init')
     CALL print_clock('i_atomic_calc')
     CALL print_clock('i_atomic_basis_convert')
@@ -93,10 +120,12 @@ CONTAINS
       CALL mp_bcast(atomic_lc_nin, ionode_id, intra_image_comm)
       CALL mp_bcast(atomic_lc_nout, ionode_id, intra_image_comm)
       IF (.NOT. ALLOCATED(atomic_lc_atom)) ALLOCATE (atomic_lc_atom(atomic_lc_nout))
+      IF (.NOT. ALLOCATED(atomic_lc_alpha)) ALLOCATE (atomic_lc_alpha(atomic_lc_nout))
       IF (.NOT. ALLOCATED(atomic_lc_coeff)) THEN
         ALLOCATE (atomic_lc_coeff(atomic_lc_nout, atomic_lc_nin))
       END IF
       CALL mp_bcast(atomic_lc_atom, ionode_id, intra_image_comm)
+      CALL mp_bcast(atomic_lc_alpha, ionode_id, intra_image_comm)
       CALL mp_bcast(atomic_lc_coeff, ionode_id, intra_image_comm)
       lwrite_atomic = .TRUE.
       WRITE (stdout, '(5X,A,I0,A,I0,A)') '- custom atomic orbitals: ', &
@@ -108,6 +137,7 @@ CONTAINS
     CALL mp_bcast(latomic_oam_site, ionode_id, intra_image_comm)
     CALL mp_bcast(latomic_delta_lq, ionode_id, intra_image_comm)
     CALL mp_bcast(latomic_oam_tot, ionode_id, intra_image_comm)
+    CALL mp_bcast(latomic_mod_oam_nk, ionode_id, intra_image_comm)
     CALL mp_bcast(atomic_oam_basis, ionode_id, intra_image_comm)
     IF (latomic_rxp_nk .AND. atomic_lc_enabled) THEN
       WRITE (stdout, '(5X,A)') &
@@ -116,7 +146,8 @@ CONTAINS
 
     IF (latomic_oam_nk) latomic_oam_tot = .TRUE.
     latom_orbital = lwrite_atomic .OR. latomic_oam_tot .OR. &
-                    latomic_oam_site .OR. latomic_delta_lq .OR. latomic_rxp_nk
+                    latomic_oam_site .OR. latomic_delta_lq .OR. latomic_rxp_nk .OR. &
+                    latomic_mod_oam_nk
     IF (.NOT. latom_orbital) RETURN
 
     WRITE (stdout, "(5X,A)") "Atomic-projected Angular Momentum"
@@ -193,6 +224,9 @@ CONTAINS
     END IF
     IF (latomic_rxp_nk) THEN
       CALL i_atomic_rxp_init()
+    END IF
+    IF (latomic_mod_oam_nk) THEN
+      CALL i_atomic_mod_oam_init()
     END IF
     IF (latomic_delta_lq) THEN
       am_unit(5) = find_free_unit()
@@ -293,6 +327,7 @@ CONTAINS
     END IF
 
     IF (latomic_rxp_nk) CALL i_atomic_rxp_calc(ik, evc)
+    IF (latomic_mod_oam_nk) CALL i_atomic_mod_oam_calc(ik, evc)
 
     IF (.NOT. (latomic_oam_tot .OR. latomic_oam_site .OR. &
                latomic_delta_lq)) GOTO 5125
@@ -495,6 +530,59 @@ CONTAINS
     END SUBROUTINE open_rxp_sector
   END SUBROUTINE i_atomic_rxp_init
 
+  SUBROUTINE i_atomic_projector_labels(nproj, proj_atom, proj_alpha)
+    USE projections, ONLY: nlmchi
+    USE noncollin_module, ONLY: lspinorb
+    INTEGER, INTENT(IN)::nproj
+    INTEGER, INTENT(OUT)::proj_atom(nproj), proj_alpha(nproj)
+    INTEGER::iwfc, jwfc, next_alpha
+    LOGICAL::matched
+
+    IF (atomic_lc_enabled) THEN
+      proj_atom = atomic_lc_atom
+      proj_alpha = atomic_lc_alpha
+      RETURN
+    END IF
+
+    DO iwfc = 1, nproj
+      proj_atom(iwfc) = nlmchi(iwfc)%na
+    END DO
+
+    IF (lspinorb) THEN
+      ! j,m_j projectors do not contain separable up/down partners.
+      DO iwfc = 1, nproj
+        proj_alpha(iwfc) = 1
+        DO jwfc = 1, iwfc - 1
+          IF (proj_atom(jwfc) == proj_atom(iwfc)) &
+            proj_alpha(iwfc) = proj_alpha(iwfc) + 1
+        END DO
+      END DO
+      RETURN
+    END IF
+
+    ! Identify a spatial orbital by its atomic quantum numbers, excluding
+    ! nlmchi%ind: in a no-SOC spinor basis ind distinguishes up/down blocks.
+    proj_alpha = 0
+    next_alpha = 0
+    DO iwfc = 1, nproj
+      matched = .FALSE.
+      DO jwfc = 1, iwfc - 1
+        IF (nlmchi(jwfc)%n == nlmchi(iwfc)%n .AND. &
+            nlmchi(jwfc)%l == nlmchi(iwfc)%l .AND. &
+            nlmchi(jwfc)%m == nlmchi(iwfc)%m .AND. &
+            nlmchi(jwfc)%els == nlmchi(iwfc)%els) THEN
+          proj_alpha(iwfc) = proj_alpha(jwfc)
+          matched = .TRUE.
+          EXIT
+        END IF
+      END DO
+      IF (.NOT. matched) THEN
+        next_alpha = next_alpha + 1
+        proj_alpha(iwfc) = next_alpha
+      END IF
+    END DO
+  END SUBROUTINE i_atomic_projector_labels
+
   SUBROUTINE i_atomic_rxp_calc(ik, evc_in)
     USE mp, ONLY: mp_sum
     USE mp_global, ONLY: intra_bgrp_comm
@@ -503,7 +591,6 @@ CONTAINS
     USE cell_base, ONLY: alat
     USE noncollin_module, ONLY: npol
     USE wvfct, ONLY: npwx
-    USE projections, ONLY: nlmchi
     USE i_angular, ONLY: i_rxp_mat
     USE i_ppsi, ONLY: i_compute_ppsi
     INTEGER, INTENT(IN)::ik
@@ -528,31 +615,19 @@ CONTAINS
 
     IF (atomic_lc_enabled) THEN
       nproj = atomic_lc_nout
-      ALLOCATE (rxp_wfc(npwx*npol, nproj), rxp_proj(nproj, nbnd), rxp_atom(nproj))
+      ALLOCATE (rxp_wfc(npwx*npol, nproj), rxp_proj(nproj, nbnd), &
+                rxp_atom(nproj), rxp_alpha(nproj))
       rxp_wfc = MATMUL(wfcatom(:, :, ik), TRANSPOSE(atomic_lc_coeff))
       rxp_proj = MATMUL(CONJG(atomic_lc_coeff), proj0)
-      rxp_atom = atomic_lc_atom
     ELSE
       nproj = natomwfc
-      ALLOCATE (rxp_wfc(npwx*npol, nproj), rxp_proj(nproj, nbnd), rxp_atom(nproj))
+      ALLOCATE (rxp_wfc(npwx*npol, nproj), rxp_proj(nproj, nbnd), &
+                rxp_atom(nproj), rxp_alpha(nproj))
       rxp_wfc = wfcatom(:, :, ik)
       rxp_proj = proj0
-      DO iwfc = 1, nproj
-        rxp_atom(iwfc) = nlmchi(iwfc)%na
-      END DO
     END IF
 
-    ! Projected rxp and r_Axp sectors in the custom-orbital basis.
-    ! The alpha label is the occurrence order of a custom orbital within its atom.
-    ! Identically ordered rows on different atoms therefore share one alpha channel.
-    ALLOCATE (rxp_alpha(nproj))
-    DO iwfc = 1, nproj
-      rxp_alpha(iwfc) = 1
-      DO jwfc = 1, iwfc - 1
-        IF (rxp_atom(jwfc) == rxp_atom(iwfc)) &
-          rxp_alpha(iwfc) = rxp_alpha(iwfc) + 1
-      END DO
-    END DO
+    CALL i_atomic_projector_labels(nproj, rxp_atom, rxp_alpha)
 
     ! Build <w_i|L|w_j> and <w_i|p|w_j> once; unused band columns are zero.
     IF (nproj > nbnd) CALL errore('i_atomic_rxp_calc', &
@@ -613,6 +688,111 @@ CONTAINS
     END SUBROUTINE store_rxp_diag
 
   END SUBROUTINE i_atomic_rxp_calc
+
+  SUBROUTINE i_atomic_mod_oam_init()
+    USE io_global, ONLY: ionode
+    INTEGER, EXTERNAL::find_free_unit
+    ALLOCATE (mod_oam_nk(3, nbnd, nkstot, 2, 2))
+    mod_oam_nk = 0.0_DP
+    am_unit(16:19) = -1
+    IF (ionode) THEN
+      CALL open_mod_oam(16, 'atomic_mod_oam_Aeq_alphaeq.dat')
+      CALL open_mod_oam(17, 'atomic_mod_oam_Aeq_alphaneq.dat')
+      CALL open_mod_oam(18, 'atomic_mod_oam_Aneq_alphaeq.dat')
+      CALL open_mod_oam(19, 'atomic_mod_oam_Aneq_alphaneq.dat')
+    END IF
+  CONTAINS
+    SUBROUTINE open_mod_oam(iunit, filename)
+      INTEGER, INTENT(IN)::iunit
+      CHARACTER(LEN=*), INTENT(IN)::filename
+      am_unit(iunit) = find_free_unit()
+      OPEN (am_unit(iunit), file=filename)
+      WRITE (am_unit(iunit), '("# (idx,) ik, ibnd, AM_x, AM_y, AM_z [hbar]")')
+    END SUBROUTINE open_mod_oam
+  END SUBROUTINE i_atomic_mod_oam_init
+
+  SUBROUTINE i_atomic_mod_oam_calc(ik, evc_in)
+    USE mp, ONLY: mp_sum
+    USE mp_global, ONLY: intra_bgrp_comm
+    USE io_global, ONLY: stdout
+    USE noncollin_module, ONLY: npol
+    USE wvfct, ONLY: npwx
+    USE i_angular, ONLY: i_L_mod_proj_diag
+    USE i_const, ONLY: m_inv
+    USE i_ppsi, ONLY: i_compute_ppsi
+    INTEGER, INTENT(IN)::ik
+    COMPLEX(DP), INTENT(IN)::evc_in(npwx*npol, nbnd)
+    INTEGER::ibnd, iwfc, jwfc, kpol, ikstot, nproj
+    INTEGER::iarel, ialpha
+    INTEGER, EXTERNAL::global_kpoint_index
+    INTEGER, ALLOCATABLE::mod_atom(:), mod_alpha(:)
+    COMPLEX(DP)::psi_projected(npwx*npol, nbnd)
+    COMPLEX(DP)::p_projected(npwx*npol, nbnd)
+    COMPLEX(DP), ALLOCATABLE::p_channel(:, :, :, :)
+    COMPLEX(DP), ALLOCATABLE::mod_wfc(:, :), mod_proj(:, :)
+    REAL(DP)::mod_oam(nbnd, 3)
+
+    CALL start_clock('i_atomic_mod_oam')
+    ikstot = global_kpoint_index(nkstot, ik)
+    IF (atomic_lc_enabled) THEN
+      nproj = atomic_lc_nout
+      ALLOCATE (mod_wfc(npwx*npol, nproj), mod_proj(nproj, nbnd), &
+                mod_atom(nproj), mod_alpha(nproj))
+      mod_wfc = MATMUL(wfcatom(:, :, ik), TRANSPOSE(atomic_lc_coeff))
+      mod_proj = MATMUL(CONJG(atomic_lc_coeff), proj0)
+    ELSE
+      nproj = natomwfc
+      ALLOCATE (mod_wfc(npwx*npol, nproj), mod_proj(nproj, nbnd), &
+                mod_atom(nproj), mod_alpha(nproj))
+      mod_wfc = wfcatom(:, :, ik)
+      mod_proj = proj0
+    END IF
+
+    CALL i_atomic_projector_labels(nproj, mod_atom, mod_alpha)
+
+    ! p_channel(m,n,Aalpha) = <psi_m|p|P_Aalpha psi_n>.
+    ALLOCATE (p_channel(nbnd, nbnd, 3, nproj))
+    p_channel = (0.0_DP, 0.0_DP)
+    DO iwfc = 1, nproj
+      ! Keep column n associated with band n (and therefore et(n,ik)) when
+      ! i_compute_ppsi evaluates the nonlocal commutator.
+      DO ibnd = 1, nbnd
+        psi_projected(:, ibnd) = &
+          mod_wfc(:, iwfc)*mod_proj(iwfc, ibnd)
+      END DO
+      DO kpol = 1, 3
+        CALL i_compute_ppsi(psi_projected, p_projected, kpol)
+        CALL i_observ_G(evc_in, p_projected, &
+                        p_channel(:, :, kpol, iwfc))
+      END DO
+    END DO
+    CALL mp_sum(p_channel, intra_bgrp_comm)
+
+    ! Contract <P_Aalpha psi_n|p|psi_m> with the right-projected channel.
+    ! The four direct sectors reconstruct all A/Aprime and alpha/alphaprime
+    ! sums for the projected band n.
+    DO iwfc = 1, nproj
+      DO jwfc = 1, nproj
+        iarel = 2
+        IF (mod_atom(iwfc) == mod_atom(jwfc)) iarel = 1
+        ialpha = 2
+        IF (mod_alpha(iwfc) == mod_alpha(jwfc)) ialpha = 1
+        CALL i_L_mod_proj_diag(p_channel(:, :, :, iwfc), &
+                               p_channel(:, :, :, jwfc), mod_oam)
+        ! Convert the two momentum matrix elements to velocities in Ry units.
+        mod_oam = mod_oam*(m_inv*m_inv)
+        DO ibnd = 1, nbnd
+          mod_oam_nk(:, ibnd, ikstot, iarel, ialpha) = &
+            mod_oam_nk(:, ibnd, ikstot, iarel, ialpha) + mod_oam(ibnd, :)
+        END DO
+      END DO
+    END DO
+    DEALLOCATE (p_channel, mod_wfc, mod_proj, mod_atom, mod_alpha)
+    WRITE (stdout, '(5X,A,I0,A,I0)') &
+      'Atomic modern OAM completed: local k = ', ik, ', global k = ', ikstot
+    FLUSH (stdout)
+    CALL stop_clock('i_atomic_mod_oam')
+  END SUBROUTINE i_atomic_mod_oam_calc
 
   SUBROUTINE i_atomic_write(idx)
     USE mp, ONLY: mp_sum
@@ -677,6 +857,15 @@ CONTAINS
         rxp_nk = 0.0_DP
         rxp_sector_nk = 0.0_DP
       END IF
+    END IF
+
+    IF (latomic_mod_oam_nk) THEN
+      CALL mp_sum(mod_oam_nk, inter_pool_comm)
+      CALL i_write_atomic_angular(am_unit(16), mod_oam_nk(:, :, :, 1, 1))
+      CALL i_write_atomic_angular(am_unit(17), mod_oam_nk(:, :, :, 1, 2))
+      CALL i_write_atomic_angular(am_unit(18), mod_oam_nk(:, :, :, 2, 1))
+      CALL i_write_atomic_angular(am_unit(19), mod_oam_nk(:, :, :, 2, 2))
+      IF (idx >= 0) mod_oam_nk = 0.0_DP
     END IF
 
     IF (latomic_delta_lq) THEN
@@ -846,7 +1035,16 @@ CONTAINS
       END IF
       DEALLOCATE (rxp_nk, rxp_sector_nk)
     END IF
+    IF (latomic_mod_oam_nk) THEN
+      IF (ionode) THEN
+        DO iwfc = 16, 19
+          CLOSE (am_unit(iwfc))
+        END DO
+      END IF
+      DEALLOCATE (mod_oam_nk)
+    END IF
     IF (ALLOCATED(atomic_lc_atom)) DEALLOCATE (atomic_lc_atom)
+    IF (ALLOCATED(atomic_lc_alpha)) DEALLOCATE (atomic_lc_alpha)
     IF (ALLOCATED(atomic_lc_coeff)) DEALLOCATE (atomic_lc_coeff)
   END SUBROUTINE i_atomic_end
 

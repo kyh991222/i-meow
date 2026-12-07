@@ -189,6 +189,39 @@ CONTAINS
       END DO
     END DO
   END SUBROUTINE i_L_mod_diag
+  SUBROUTINE i_L_mod_proj_diag(p_mat1, p_mat2, L_mat)
+    USE kinds, ONLY: DP
+    USE wvfct, ONLY: et
+    USE i_const, ONLY: m_inv
+    USE i_var, ONLY: eps_et
+    USE e_wvfct, ONLY: nbnd, iks
+    IMPLICIT NONE
+    COMPLEX(DP), INTENT(IN)::p_mat1(nbnd, nbnd, 3)
+    COMPLEX(DP), INTENT(IN)::p_mat2(nbnd, nbnd, 3)
+    REAL(DP), INTENT(OUT)::L_mat(nbnd, 3)
+    INTEGER::ibnd, kbnd
+    INTEGER::ipol, jpol, kpol
+    REAL(DP)::factor, dE_nk
+    L_mat = 0.0_DP
+    factor = 1.D0/m_inv
+    DO kpol = 1, 3
+      ipol = MOD(kpol, 3) + 1
+      jpol = MOD(kpol + 1, 3) + 1
+      DO ibnd = 1, nbnd
+        DO kbnd = 1, nbnd
+          dE_nk = et(ibnd, iks) - et(kbnd, iks)
+          IF (ABS(dE_nk) <= eps_et) CYCLE
+          ! <P_a psi_n|p_i|psi_m><psi_m|p_j|P_b psi_n>
+          L_mat(ibnd, kpol) = L_mat(ibnd, kpol) &
+                              + AIMAG(CONJG(p_mat1(kbnd, ibnd, ipol)) &
+                                      *p_mat2(kbnd, ibnd, jpol) &
+                                      - CONJG(p_mat1(kbnd, ibnd, jpol)) &
+                                      *p_mat2(kbnd, ibnd, ipol)) &
+                              *factor/dE_nk
+        END DO
+      END DO
+    END DO
+  END SUBROUTINE i_L_mod_proj_diag
   !> (deprecated: invalid value.)
   !> L_nn = Im <r_a u_nk | (E_nk-H) | r_b u_nk>
   SUBROUTINE i_rHr_mat(Lmat)

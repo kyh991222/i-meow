@@ -5,8 +5,8 @@ e_compute_ppsi_US.o :
 e_env.o : i_utils.o 
 e_etot.o : e_scf.o e_wvfct.o i_const.o 
 e_force_hub.o : e_wvfct.o 
-e_forces.o : i_gauge_vel.o 
 e_force_us.o : e_wvfct.o 
+e_forces.o : i_gauge_vel.o 
 e_hs_1psi.o : 
 e_io_input.o : 
 e_mag.o : 
