@@ -37,11 +37,11 @@ MODULE i_atomic
   COMPLEX(DP), ALLOCATABLE :: wfcatom(:, :, :)
   COMPLEX(DP), ALLOCATABLE::proj0(:, :)
   INTEGER, ALLOCATABLE::unit(:)
-  INTEGER::am_unit(21)
+  INTEGER::am_unit(22)
   REAL(DP), ALLOCATABLE::OAM_nk(:, :, :), SAM_nk(:, :, :), JAM_nk(:, :, :)
   REAL(DP), ALLOCATABLE::OAM_site(:, :)
   REAL(DP), ALLOCATABLE::OAM_nk_site(:, :, :, :), SAM_nk_site(:, :, :, :)
-  REAL(DP), ALLOCATABLE::delta_LQ_z(:, :)
+  REAL(DP), ALLOCATABLE::delta_LQ_z(:, :), delta_LQ2_z(:, :)
   REAL(DP), ALLOCATABLE::rxp_nk(:, :, :)
   ! (component, band, k-point, A relation, alpha relation, position term)
   ! relation: 1 equal, 2 different; position term: 1 rxp, 2 r_Axp
@@ -236,8 +236,12 @@ CONTAINS
       am_unit(5) = find_free_unit()
       OPEN (am_unit(5), file='atomic_delta_lqrot_z.dat')
       WRITE (am_unit(5), 1527)
-      ALLOCATE (delta_LQ_z(nbnd, nkstot))
+      am_unit(22) = find_free_unit()
+      OPEN (am_unit(22), file='atomic_delta_lqrot_z_qh2.dat')
+      WRITE (am_unit(22), 1531)
+      ALLOCATE (delta_LQ_z(nbnd, nkstot), delta_LQ2_z(nbnd, nkstot))
       delta_LQ_z = 0.0_DP
+      delta_LQ2_z = 0.0_DP
     END IF
     IF (latomic_oam_tot) THEN
       am_unit(4) = find_free_unit()
@@ -276,6 +280,7 @@ CONTAINS
 1528 FORMAT("# (idx,) iatom, OAM_x, OAM_y, OAM_z, OAM_r [hbar], OAM_theta, OAM_phi [deg]")
 1529 FORMAT("# (idx,) ik, ibnd, iatom, OAM_x, OAM_y, OAM_z, OAM_r [hbar], OAM_theta, OAM_phi [deg]")
 1530 FORMAT("# (idx,) ik, ibnd, iatom, Spin_x, Spin_y, Spin_z, Spin_r [hbar], Spin_theta, Spin_phi [deg]")
+1531 FORMAT("# q_h=2*pi/c: (idx,) ik, ibnd, delta_LQrot_z_qh2")
   END SUBROUTINE i_atomic_init
 
   !> for each k
@@ -300,7 +305,7 @@ CONTAINS
     COMPLEX(DP), ALLOCATABLE::proj0_cart(:, :)
     INTEGER, PARAMETER::num_spin = 2
     REAL(DP)::OAM_bnd(3), SAM_bnd(3), JAM_bnd(3)
-    COMPLEX(DP)::OAM_nm(3), qrot_sum
+    COMPLEX(DP)::OAM_nm(3), qrot_sum, qrot2_sum
     COMPLEX(DP), ALLOCATABLE::Lz_nm(:, :)
     COMPLEX(DP), ALLOCATABLE::p_psi(:, :, :), p_mat(:, :, :)
     REAL(DP)::dE_nm, q_h
@@ -460,12 +465,16 @@ CONTAINS
       ! delta_LQ_z(:, ibnd, ikstot) = -2*v_{nk,s}*Lz_sum
       ! Lz_sum = SUM_{m /= n} ABS(Lz_nm(n,m))**2/(et(n,k)-et(m,k))
 
+      ! delta L_{nk,z}^{Q-rot,2} = q_h**2/m_e Re SUM_{m /= n,l}
+      !   Lz_nm(n,m)*Lz_nm(m,l)*Lz_nm(l,n)
+      !   / [et(n,k)-et(m,k)].
       ! delta L_{nk,z}^{Q-rot} = -Re SUM_{m /= n,l} Lz_nm(n,m)
       !   * [v_z(m,l)*Lz_nm(l,n) + Lz_nm(m,l)*v_z(l,n)]
       !   / [et(n,k)-et(m,k)], where q_h = 2*pi/c and
       !   c = alat*|at(:,3)|.
       DO ibnd = 1, nbnd
         qrot_sum = (0.0_DP, 0.0_DP)
+        qrot2_sum = (0.0_DP, 0.0_DP)
         DO jbnd = 1, nbnd
           IF (ibnd == jbnd) CYCLE
           dE_nm = et(ibnd, ik) - et(jbnd, ik)
@@ -474,9 +483,12 @@ CONTAINS
             qrot_sum = qrot_sum + Lz_nm(ibnd, jbnd)*m_inv* &
                        (p_mat(jbnd, lbnd, 3)*Lz_nm(lbnd, ibnd) + &
                         Lz_nm(jbnd, lbnd)*p_mat(lbnd, ibnd, 3))/dE_nm
+            qrot2_sum = qrot2_sum + Lz_nm(ibnd, jbnd)*m_inv* &
+                        Lz_nm(jbnd, lbnd)*Lz_nm(lbnd, ibnd)/dE_nm
           END DO
         END DO
         delta_LQ_z(ibnd, ikstot) = -q_h*REAL(qrot_sum, DP)
+        delta_LQ2_z(ibnd, ikstot) = -q_h**2*REAL(qrot2_sum, DP)
       END DO
       DEALLOCATE (Lz_nm, p_psi, p_mat)
     END IF
@@ -908,8 +920,13 @@ CONTAINS
 
     IF (latomic_delta_lq) THEN
       CALL mp_sum(delta_LQ_z, inter_pool_comm)
+      CALL mp_sum(delta_LQ2_z, inter_pool_comm)
       CALL i_write_atomic_delta_lq(am_unit(5), delta_LQ_z)
-      IF (idx >= 0) delta_LQ_z = 0.0_DP
+      CALL i_write_atomic_delta_lq(am_unit(22), delta_LQ2_z)
+      IF (idx >= 0) THEN
+        delta_LQ_z = 0.0_DP
+        delta_LQ2_z = 0.0_DP
+      END IF
     END IF
   CONTAINS
     SUBROUTINE i_write_am_tot(io_unit, OAM_tot, SAM_tot, JAM_tot)
@@ -1063,7 +1080,8 @@ CONTAINS
     END IF
     IF (latomic_delta_lq) THEN
       CLOSE (am_unit(5))
-      DEALLOCATE (delta_LQ_z)
+      CLOSE (am_unit(22))
+      DEALLOCATE (delta_LQ_z, delta_LQ2_z)
     END IF
     IF (latomic_rxp_nk) THEN
       IF (ionode) THEN
