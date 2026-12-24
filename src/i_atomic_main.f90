@@ -225,15 +225,17 @@ CONTAINS
       WRITE (am_unit(6), 1528)
       ALLOCATE (OAM_site(3, nat))
       OAM_site = 0.0_DP
-      am_unit(7) = find_free_unit()
-      OPEN (am_unit(7), file='atomic_oam_nk_site.dat')
-      WRITE (am_unit(7), 1529)
-      am_unit(8) = find_free_unit()
-      OPEN (am_unit(8), file='atomic_spin_nk_site.dat')
-      WRITE (am_unit(8), 1530)
-      ALLOCATE (OAM_nk_site(3, nat, nbnd, nkstot), SAM_nk_site(3, nat, nbnd, nkstot))
-      OAM_nk_site = 0.0_DP
-      SAM_nk_site = 0.0_DP
+      IF (latomic_oam_nk) THEN
+        am_unit(7) = find_free_unit()
+        OPEN (am_unit(7), file='atomic_oam_nk_site.dat')
+        WRITE (am_unit(7), 1529)
+        am_unit(8) = find_free_unit()
+        OPEN (am_unit(8), file='atomic_spin_nk_site.dat')
+        WRITE (am_unit(8), 1530)
+        ALLOCATE (OAM_nk_site(3, nat, nbnd, nkstot), SAM_nk_site(3, nat, nbnd, nkstot))
+        OAM_nk_site = 0.0_DP
+        SAM_nk_site = 0.0_DP
+      END IF
     END IF
     IF (latomic_rxp_nk) THEN
       CALL i_atomic_rxp_init()
@@ -406,8 +408,10 @@ CONTAINS
           END IF
           IF (latomic_oam_site) THEN
             OAM_site(:, na) = OAM_site(:, na) + wg(ibnd, ik)*OAM_bnd
-            OAM_nk_site(:, na, ibnd, ikstot) = OAM_nk_site(:, na, ibnd, ikstot) + OAM_bnd
-            SAM_nk_site(:, na, ibnd, ikstot) = SAM_nk_site(:, na, ibnd, ikstot) + SAM_bnd
+            IF (latomic_oam_nk) THEN
+              OAM_nk_site(:, na, ibnd, ikstot) = OAM_nk_site(:, na, ibnd, ikstot) + OAM_bnd
+              SAM_nk_site(:, na, ibnd, ikstot) = SAM_nk_site(:, na, ibnd, ikstot) + SAM_bnd
+            END IF
           END IF
           IF (latomic_oam_tot) THEN
             OAM_tot = OAM_tot + wg(ibnd, ik)*OAM_bnd
@@ -448,8 +452,10 @@ CONTAINS
           END IF
           IF (latomic_oam_site) THEN
             OAM_site(:, na) = OAM_site(:, na) + wg(ibnd, ik)*OAM_bnd
-            OAM_nk_site(:, na, ibnd, ikstot) = OAM_nk_site(:, na, ibnd, ikstot) + OAM_bnd
-            SAM_nk_site(:, na, ibnd, ikstot) = SAM_nk_site(:, na, ibnd, ikstot) + SAM_bnd
+            IF (latomic_oam_nk) THEN
+              OAM_nk_site(:, na, ibnd, ikstot) = OAM_nk_site(:, na, ibnd, ikstot) + OAM_bnd
+              SAM_nk_site(:, na, ibnd, ikstot) = SAM_nk_site(:, na, ibnd, ikstot) + SAM_bnd
+            END IF
           END IF
           IF (latomic_oam_tot) THEN
             OAM_tot = OAM_tot + wg(ibnd, ik)*OAM_bnd
@@ -721,19 +727,26 @@ CONTAINS
     USE io_global, ONLY: ionode
     INTEGER, EXTERNAL::find_free_unit
     IF (latomic_mod_oam_site) THEN
-      ALLOCATE (mod_oam_nk_site(3, nat, nbnd, nkstot), mod_oam_site(3, nat))
-      mod_oam_nk_site = 0.0_DP
+      ALLOCATE (mod_oam_site(3, nat))
       mod_oam_site = 0.0_DP
       IF (ionode) THEN
-        am_unit(20) = find_free_unit()
-        OPEN (am_unit(20), file='atomic_mod_oam_nk_site.dat')
-        WRITE (am_unit(20), '(A)') &
-          '# (idx,) ik, ibnd, iatom, OAM_x, OAM_y, OAM_z, OAM_r [hbar], OAM_theta, OAM_phi [deg]'
         am_unit(21) = find_free_unit()
         OPEN (am_unit(21), file='atomic_mod_oam_site.dat')
         WRITE (am_unit(21), '(A)') &
           '# (idx,) iatom, OAM_x, OAM_y, OAM_z, OAM_r [hbar], OAM_theta, OAM_phi [deg]'
       END IF
+
+      IF (latomic_mod_oam_nk) THEN
+        ALLOCATE (mod_oam_nk_site(3, nat, nbnd, nkstot))
+        mod_oam_nk_site = 0.0_DP
+        IF (ionode) THEN
+          am_unit(20) = find_free_unit()
+          OPEN (am_unit(20), file='atomic_mod_oam_nk_site.dat')
+          WRITE (am_unit(20), '(A)') &
+            '# (idx,) ik, ibnd, iatom, OAM_x, OAM_y, OAM_z, OAM_r [hbar], OAM_theta, OAM_phi [deg]'
+        END IF
+      END IF
+
     END IF
     IF (latomic_mod_oam_nk) THEN
       ALLOCATE (mod_oam_nk(3, nbnd, nkstot, 2, 2))
@@ -833,8 +846,10 @@ CONTAINS
               mod_oam_nk(:, ibnd, ikstot, iarel, ialpha) + mod_oam(ibnd, :)
           END IF
           IF (latomic_mod_oam_site .AND. iarel == 1) THEN
-            mod_oam_nk_site(:, mod_atom(iwfc), ibnd, ikstot) = &
-              mod_oam_nk_site(:, mod_atom(iwfc), ibnd, ikstot) + mod_oam(ibnd, :)
+            IF (latomic_mod_oam_nk) THEN
+              mod_oam_nk_site(:, mod_atom(iwfc), ibnd, ikstot) = &
+                mod_oam_nk_site(:, mod_atom(iwfc), ibnd, ikstot) + mod_oam(ibnd, :)
+            END IF
             mod_oam_site(:, mod_atom(iwfc)) = &
               mod_oam_site(:, mod_atom(iwfc)) + wg(ibnd, ik)*mod_oam(ibnd, :)
           END IF
@@ -972,14 +987,16 @@ CONTAINS
 
     IF (latomic_oam_site) THEN
       CALL mp_sum(OAM_site, inter_pool_comm)
-      CALL mp_sum(OAM_nk_site, inter_pool_comm)
-      CALL mp_sum(SAM_nk_site, inter_pool_comm)
       CALL i_write_atomic_oam_site(am_unit(6), OAM_site)
-      CALL i_write_atomic_am_nk_site(am_unit(7), OAM_nk_site)
-      CALL i_write_atomic_am_nk_site(am_unit(8), SAM_nk_site)
       OAM_site = 0.0_DP
-      OAM_nk_site = 0.0_DP
-      SAM_nk_site = 0.0_DP
+      IF (latomic_oam_nk) THEN
+        CALL mp_sum(OAM_nk_site, inter_pool_comm)
+        CALL mp_sum(SAM_nk_site, inter_pool_comm)
+        CALL i_write_atomic_am_nk_site(am_unit(7), OAM_nk_site)
+        CALL i_write_atomic_am_nk_site(am_unit(8), SAM_nk_site)
+        OAM_nk_site = 0.0_DP
+        SAM_nk_site = 0.0_DP
+      END IF
     END IF
 
     IF (latomic_rxp_nk) THEN
@@ -1010,11 +1027,13 @@ CONTAINS
     END IF
 
     IF (latomic_mod_oam_site) THEN
-      CALL mp_sum(mod_oam_nk_site, inter_pool_comm)
+      IF (latomic_mod_oam_nk) THEN
+        CALL mp_sum(mod_oam_nk_site, inter_pool_comm)
+        CALL i_write_atomic_am_nk_site(am_unit(20), mod_oam_nk_site)
+        mod_oam_nk_site = 0.0_DP
+      END IF
       CALL mp_sum(mod_oam_site, inter_pool_comm)
-      CALL i_write_atomic_am_nk_site(am_unit(20), mod_oam_nk_site)
       CALL i_write_atomic_oam_site(am_unit(21), mod_oam_site)
-      mod_oam_nk_site = 0.0_DP
       mod_oam_site = 0.0_DP
     END IF
     IF (latomic_mod_oam_nk) THEN
@@ -1182,9 +1201,12 @@ CONTAINS
     END IF
     IF (latomic_oam_site) THEN
       CLOSE (am_unit(6))
-      CLOSE (am_unit(7))
-      CLOSE (am_unit(8))
-      DEALLOCATE (OAM_site, OAM_nk_site, SAM_nk_site)
+      DEALLOCATE (OAM_site)
+      IF (latomic_oam_nk) THEN
+        CLOSE (am_unit(7))
+        CLOSE (am_unit(8))
+        DEALLOCATE (OAM_nk_site, SAM_nk_site)
+      END IF
     END IF
     IF (latomic_delta_lq) THEN
       CLOSE (am_unit(5))
@@ -1209,10 +1231,13 @@ CONTAINS
     END IF
     IF (latomic_mod_oam_site) THEN
       IF (ionode) THEN
-        CLOSE (am_unit(20))
         CLOSE (am_unit(21))
+        DEALLOCATE (mod_oam_site)
+        IF (latomic_mod_oam_nk) THEN
+          CLOSE (am_unit(20))
+        END IF
+        DEALLOCATE (mod_oam_nk_site)
       END IF
-      DEALLOCATE (mod_oam_nk_site, mod_oam_site)
     END IF
     IF (latomic_sym_mod_oam_nk) THEN
       IF (ionode) CLOSE (am_unit(23))
