@@ -15,6 +15,10 @@ MODULE i_atomic
   !< write atomic orbital angular momentum and spin angular momentum for each k-point
   LOGICAL::latomic_rxp_nk = .FALSE.
   !< write five real-space OAM decompositions for each band and k-point
+  LOGICAL::latomic_sym_mod_oam_nk = .FALSE.
+  !< write <n,k|{P_A,L_mod}/2|n,k> for every band, k-point and atom
+  LOGICAL::latomic_sym_mod_oam_site = .FALSE.
+  !< write the occupied, k-weighted sum of the symmetrized modern OAM
   LOGICAL::latomic_mod_oam_site = .FALSE.
   !< write same-site modern OAM, including all intra-site orbital cross terms
   LOGICAL::latomic_mod_oam_nk = .FALSE.
@@ -37,7 +41,7 @@ MODULE i_atomic
   COMPLEX(DP), ALLOCATABLE :: wfcatom(:, :, :)
   COMPLEX(DP), ALLOCATABLE::proj0(:, :)
   INTEGER, ALLOCATABLE::unit(:)
-  INTEGER::am_unit(22)
+  INTEGER::am_unit(24)
   REAL(DP), ALLOCATABLE::OAM_nk(:, :, :), SAM_nk(:, :, :), JAM_nk(:, :, :)
   REAL(DP), ALLOCATABLE::OAM_site(:, :)
   REAL(DP), ALLOCATABLE::OAM_nk_site(:, :, :, :), SAM_nk_site(:, :, :, :)
@@ -50,6 +54,7 @@ MODULE i_atomic
   ! relation: 1 equal, 2 different; the four sectors reconstruct the 3x3 sums.
   REAL(DP), ALLOCATABLE::mod_oam_nk(:, :, :, :, :)
   REAL(DP), ALLOCATABLE::mod_oam_nk_site(:, :, :, :), mod_oam_site(:, :)
+  REAL(DP), ALLOCATABLE::sym_mod_oam_nk(:, :, :, :), sym_mod_oam_site(:, :)
   REAL(DP)::OAM_tot(3), SAM_tot(3), JAM_tot(3)
   ! TYPE(wfc_label), ALLOCATABLE::nlmchi_mlms(:)
 CONTAINS
@@ -96,6 +101,7 @@ CONTAINS
   SUBROUTINE i_atomic_print_clock()
     USE io_global, ONLY: stdout
     WRITE (stdout, '(/5x,"Called by i_atomic:")')
+    CALL print_clock('i_atomic_sym_mod_oam')
     CALL print_clock('i_atomic_mod_oam')
     CALL print_clock('i_atomic_init')
     CALL print_clock('i_atomic_calc')
@@ -142,6 +148,8 @@ CONTAINS
     CALL mp_bcast(latomic_oam_tot, ionode_id, intra_image_comm)
     CALL mp_bcast(latomic_mod_oam_site, ionode_id, intra_image_comm)
     CALL mp_bcast(latomic_mod_oam_nk, ionode_id, intra_image_comm)
+    CALL mp_bcast(latomic_sym_mod_oam_nk, ionode_id, intra_image_comm)
+    CALL mp_bcast(latomic_sym_mod_oam_site, ionode_id, intra_image_comm)
     CALL mp_bcast(atomic_oam_basis, ionode_id, intra_image_comm)
     IF (latomic_rxp_nk .AND. atomic_lc_enabled) THEN
       WRITE (stdout, '(5X,A)') &
@@ -151,7 +159,8 @@ CONTAINS
     IF (latomic_oam_nk) latomic_oam_tot = .TRUE.
     latom_orbital = lwrite_atomic .OR. latomic_oam_tot .OR. &
                     latomic_oam_site .OR. latomic_delta_lq .OR. latomic_rxp_nk .OR. &
-                    latomic_mod_oam_nk .OR. latomic_mod_oam_site
+                    latomic_mod_oam_nk .OR. latomic_mod_oam_site .OR. &
+                    latomic_sym_mod_oam_nk .OR. latomic_sym_mod_oam_site
     IF (.NOT. latom_orbital) RETURN
 
     WRITE (stdout, "(5X,A)") "Atomic-projected Angular Momentum"
@@ -232,6 +241,7 @@ CONTAINS
     IF (latomic_mod_oam_nk .OR. latomic_mod_oam_site) THEN
       CALL i_atomic_mod_oam_init()
     END IF
+    IF (latomic_sym_mod_oam_nk .OR. latomic_sym_mod_oam_site) CALL i_atomic_sym_mod_oam_init()
     IF (latomic_delta_lq) THEN
       am_unit(5) = find_free_unit()
       OPEN (am_unit(5), file='atomic_delta_lqrot_z.dat')
@@ -337,6 +347,8 @@ CONTAINS
 
     IF (latomic_rxp_nk) CALL i_atomic_rxp_calc(ik, evc)
     IF (latomic_mod_oam_nk .OR. latomic_mod_oam_site) CALL i_atomic_mod_oam_calc(ik, evc)
+
+    IF (latomic_sym_mod_oam_nk .OR. latomic_sym_mod_oam_site) CALL i_atomic_sym_mod_oam_calc(ik, evc)
 
     IF (.NOT. (latomic_oam_tot .OR. latomic_oam_site .OR. &
                latomic_delta_lq)) GOTO 5125
@@ -836,6 +848,91 @@ CONTAINS
     CALL stop_clock('i_atomic_mod_oam')
   END SUBROUTINE i_atomic_mod_oam_calc
 
+  SUBROUTINE i_atomic_sym_mod_oam_init()
+    USE io_global, ONLY: ionode
+    INTEGER, EXTERNAL::find_free_unit
+    IF (latomic_sym_mod_oam_nk) THEN
+      ALLOCATE (sym_mod_oam_nk(3, nat, nbnd, nkstot))
+      sym_mod_oam_nk = 0.0_DP
+      IF (ionode) THEN
+        am_unit(23) = find_free_unit()
+        OPEN (am_unit(23), file='atomic_sym_mod_oam_nk.dat')
+        WRITE (am_unit(23), '(A)') '# <{P_A,L_mod}/2>: (idx,) ik, ibnd, iatom, '// &
+          'OAM_x, OAM_y, OAM_z, OAM_r [hbar], OAM_theta, OAM_phi [deg]'
+      END IF
+    END IF
+    IF (latomic_sym_mod_oam_site) THEN
+      ALLOCATE (sym_mod_oam_site(3, nat))
+      sym_mod_oam_site = 0.0_DP
+      IF (ionode) THEN
+        am_unit(24) = find_free_unit()
+        OPEN (am_unit(24), file='atomic_sym_mod_oam_site.dat')
+        WRITE (am_unit(24), '(A)') '# sum_nk wg <{P_A,L_mod}/2>: (idx,) iatom, '// &
+          'OAM_x, OAM_y, OAM_z, OAM_r [hbar], OAM_theta, OAM_phi [deg]'
+      END IF
+    END IF
+  END SUBROUTINE i_atomic_sym_mod_oam_init
+
+  SUBROUTINE i_atomic_sym_mod_oam_calc(ik, evc_in)
+    USE noncollin_module, ONLY: npol
+    USE wvfct, ONLY: npwx, wg
+    USE i_angular, ONLY: i_L_mod
+    USE i_const, ONLY: m_inv
+    USE i_ppsi, ONLY: i_compute_pmat
+    INTEGER, INTENT(IN)::ik
+    COMPLEX(DP), INTENT(IN)::evc_in(npwx*npol, nbnd)
+    INTEGER::nproj, na, iwfc, ibnd, jbnd, kpol, ikstot
+    INTEGER, EXTERNAL::global_kpoint_index
+    INTEGER, ALLOCATABLE::proj_atom(:), proj_alpha(:)
+    COMPLEX(DP), ALLOCATABLE::coeff(:, :), p_psi(:, :, :), p_mat(:, :, :), L_mat(:, :, :)
+    COMPLEX(DP)::P_A(nbnd, nbnd)
+    REAL(DP)::val(3, nbnd)
+
+    CALL start_clock('i_atomic_sym_mod_oam')
+    ikstot = global_kpoint_index(nkstot, ik)
+    nproj = natomwfc
+    IF (atomic_lc_enabled) nproj = atomic_lc_nout
+    ALLOCATE (coeff(nproj, nbnd), proj_atom(nproj), proj_alpha(nproj))
+    IF (atomic_lc_enabled) THEN
+      coeff = MATMUL(CONJG(atomic_lc_coeff), proj0)
+    ELSE
+      coeff = proj0
+    END IF
+    CALL i_atomic_projector_labels(nproj, proj_atom, proj_alpha)
+
+    ALLOCATE (p_psi(npwx*npol, nbnd, 3), p_mat(nbnd, nbnd, 3), L_mat(nbnd, nbnd, 3))
+    CALL i_compute_pmat(evc_in, p_psi, p_mat)
+    DEALLOCATE (p_psi)
+    ! i_L_mod expects velocities; use the same Ry conversion as atomic modern OAM.
+    p_mat = m_inv*p_mat
+    CALL i_L_mod(p_mat, p_mat, L_mat)
+    DEALLOCATE (p_mat)
+    DO na = 1, nat
+      ! P_A(m,n) = sum_{alpha on A} <psi_m|chi_alpha><chi_alpha|psi_n>.
+      ! Project the full modern-L matrix, including its off-diagonal elements.
+      P_A = (0.0_DP, 0.0_DP)
+      DO iwfc = 1, nproj
+        IF (proj_atom(iwfc) /= na) CYCLE
+        DO jbnd = 1, nbnd
+          P_A(:, jbnd) = P_A(:, jbnd) + CONJG(coeff(iwfc, :))*coeff(iwfc, jbnd)
+        END DO
+      END DO
+      DO ibnd = 1, nbnd
+        DO kpol = 1, 3
+          val(kpol, ibnd) = 0.5_DP*REAL( &
+                            SUM(P_A(ibnd, :)*L_mat(:, ibnd, kpol)) + &
+                            SUM(L_mat(ibnd, :, kpol)*P_A(:, ibnd)), DP)
+        END DO
+      END DO
+      IF (latomic_sym_mod_oam_nk) &
+        sym_mod_oam_nk(:, na, :, ikstot) = sym_mod_oam_nk(:, na, :, ikstot) + val
+      IF (latomic_sym_mod_oam_site) &
+        sym_mod_oam_site(:, na) = sym_mod_oam_site(:, na) + MATMUL(val, wg(:, ik))
+    END DO
+    DEALLOCATE (coeff, proj_atom, proj_alpha, L_mat)
+    CALL stop_clock('i_atomic_sym_mod_oam')
+  END SUBROUTINE i_atomic_sym_mod_oam_calc
+
   SUBROUTINE i_atomic_write(idx)
     USE mp, ONLY: mp_sum
     USE mp_pools, ONLY: intra_pool_comm, inter_pool_comm
@@ -899,6 +996,17 @@ CONTAINS
         rxp_nk = 0.0_DP
         rxp_sector_nk = 0.0_DP
       END IF
+    END IF
+
+    IF (latomic_sym_mod_oam_nk) THEN
+      CALL mp_sum(sym_mod_oam_nk, inter_pool_comm)
+      CALL i_write_atomic_am_nk_site(am_unit(23), sym_mod_oam_nk)
+      sym_mod_oam_nk = 0.0_DP
+    END IF
+    IF (latomic_sym_mod_oam_site) THEN
+      CALL mp_sum(sym_mod_oam_site, inter_pool_comm)
+      CALL i_write_atomic_oam_site(am_unit(24), sym_mod_oam_site)
+      sym_mod_oam_site = 0.0_DP
     END IF
 
     IF (latomic_mod_oam_site) THEN
@@ -1105,6 +1213,14 @@ CONTAINS
         CLOSE (am_unit(21))
       END IF
       DEALLOCATE (mod_oam_nk_site, mod_oam_site)
+    END IF
+    IF (latomic_sym_mod_oam_nk) THEN
+      IF (ionode) CLOSE (am_unit(23))
+      DEALLOCATE (sym_mod_oam_nk)
+    END IF
+    IF (latomic_sym_mod_oam_site) THEN
+      IF (ionode) CLOSE (am_unit(24))
+      DEALLOCATE (sym_mod_oam_site)
     END IF
     IF (ALLOCATED(atomic_lc_atom)) DEALLOCATE (atomic_lc_atom)
     IF (ALLOCATED(atomic_lc_alpha)) DEALLOCATE (atomic_lc_alpha)
